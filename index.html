@@ -3048,9 +3048,9 @@ searchAll.className='compact-law-search';
 const jump=btn('§ / Art. finden',()=>{const search=bar.querySelector('.rb-norm-find');if(search){search.hidden=!search.hidden;if(!search.hidden){search.focus();search.select()}}});
 jump.className='current-law-jump';
 const normFind=el('input','rb-norm-find');normFind.type='search';normFind.hidden=true;normFind.placeholder='§ oder Artikel eingeben …';normFind.setAttribute('aria-label','Paragraf oder Artikel finden');normFind.autocomplete='off';
-normFind.onkeydown=e=>{if(e.key!=='Enter')return;e.preventDefault();const text=normFind.value.trim();if(!text)return;const cleaned=text.replace(/^(?:§|Art\.?|Artikel)\s*/i,'').trim();const match=ps.find(p=>p.key.toLocaleLowerCase('de').replace(/^(?:§|Art\.?|Artikel)\s*/i,'').trim()===cleaned.toLocaleLowerCase('de'))||ps.find(p=>p.key.toLocaleLowerCase('de').includes(cleaned.toLocaleLowerCase('de')));if(match){q='';$('#q').value='';go(l.id,match.key)}else{q=text;$('#q').value=text;lawResults=0;draw();toast('Keine genaue Norm gefunden – Suchergebnisse werden angezeigt.')}};
+normFind.onkeydown=e=>{if(e.key!=='Enter')return;e.preventDefault();const text=normFind.value.trim();if(!text)return;const cleaned=text.replace(/^(?:§|Art\.?|Artikel)\s*/i,'').trim();const match=ps.find(p=>p.key.toLocaleLowerCase('de').replace(/^(?:§|Art\.?|Artikel)\s*/i,'').trim()===cleaned.toLocaleLowerCase('de'))||ps.find(p=>p.key.toLocaleLowerCase('de').includes(cleaned.toLocaleLowerCase('de')));if(match){q='';$('#q').value='';goKeep('#m .norm-nav',l.id,match.key)}else{q=text;$('#q').value=text;lawResults=0;draw();toast('Keine genaue Norm gefunden – Suchergebnisse werden angezeigt.')}};
 const list=btn(lawListStart===null?'Normliste':'Einzeln lesen',()=>{lawListStart=lawListStart===null?Math.floor(idx/20)*20:null;q='';$('#q').value='';draw();scrollTo(0,0)});
-const prev=btn('‹',()=>go(l.id,ps[idx-1].key)),next=btn('›',()=>go(l.id,ps[idx+1].key));prev.disabled=idx===0;next.disabled=idx>=ps.length-1;
+const prev=btn('‹',()=>goKeep('#m .norm-nav',l.id,ps[idx-1].key)),next=btn('›',()=>goKeep('#m .norm-nav',l.id,ps[idx+1].key));prev.disabled=idx===0;next.disabled=idx>=ps.length-1;
 prev.setAttribute('aria-label','Vorherige Norm');next.setAttribute('aria-label','Nächste Norm');
 bar.append(searchAll,jump,normFind,list,prev,el('strong',null,ps[idx]?.key||'–'),next);m.append(bar,lawPencilBar(l));
 if(l.markReview?.length&&!q)m.append(lawIssues(l));
@@ -3484,7 +3484,7 @@ function renderToc(){populated=true;const gs=groups??=makeGroups(),many=gs.lengt
 for(const g of gs){const single=!g.t&&gs.length===1,lst=el('div','tl');let matches=0;
 for(const [p,i] of g.r){const t=p.text.slice(0,p.text.indexOf('\n')<0?undefined:p.text.indexOf('\n')).replace(p.key,'').trim();if(hits&&!hits.has(p))continue;matches++;count++;if(visible>=tocLimit)continue;visible++;
 const m=mk[p.key],r=el('button','tr'+(cutAt===i?' on':''));r.append(el('span','tk',p.key),el('span','tt',t||'–'),el('span','tm',(m&&(m.star||m.hl.length)?'★':'')+(m&&m.note?' 📝':'')));
-r.onclick=()=>{if(cutMode){cutAt=i;draw()}else go(l.id,p.key)};lst.append(r)}
+r.onclick=()=>{if(cutMode){cutAt=i;draw()}else goKeep(r.closest('#toc')?'#toc':null,l.id,p.key)};lst.append(r)}
 if(!lst.childElementCount)continue;const sec=single?el('div','tsec'):document.createElement('details');if(!single){sec.className='tsec';sec.open=!!filter||!many;sec.append(el('summary',null,(g.t||'Ohne Abschnitt')+' ('+matches+')'))}sec.append(lst);box.append(sec)}
 if(!count)box.append(el('p','mut','Keine Treffer.'));else if(visible<count){const b=el('button',null,'Weitere Einträge · '+visible+' von '+count);b.onclick=()=>{tocLimit+=180;renderToc();box.querySelector('.tr:nth-child(181)')?.focus({preventScroll:true})};box.append(b)}}
 fi.setAttribute('aria-label','Im Inhaltsverzeichnis suchen');fi.oninput=()=>{tocLimit=180;renderToc()};if(d.open)renderToc();
@@ -3528,6 +3528,16 @@ function go(id,key,start=null,push=true){
   }
   cur=id;view='read';q='';$('#q').value='';delArm=false;normFocus=key;lawListStart=null;
   draw();focusNorm(start);
+}
+/* Normwechsel aus der Auswahl (‹ ›, § finden, Inhaltsverzeichnis): Auswahl bleibt an ihrer Bildschirmposition,
+   statt zur Überschrift des Normtexts zu springen. Fokus bleibt auf der gleichen Taste, solange sie aktiv ist. */
+function goKeep(sel,id,key){
+  const a=sel&&document.querySelector(sel),top=a?.getBoundingClientRect().top,f=document.activeElement,label=a?.contains(f)?f.getAttribute('aria-label'):null;
+  go(id,key);
+  const b=sel&&document.querySelector(sel);if(!b||!Number.isFinite(top))return;
+  scrollBy(0,b.getBoundingClientRect().top-top);
+  const again=label&&[...b.querySelectorAll('button[aria-label]')].find(x=>x.getAttribute('aria-label')===label);
+  if(again&&!again.disabled)again.focus({preventScroll:true});
 }
 const nk=s=>s.toLowerCase().replace(/\s+/g,'').replace(/^§§?/,'§').replace(/^artikel|^art\.?/,'art');
 function resolve(l,s){s=s.trim();let T=l;const o=S.laws.slice().sort((a,b)=>b.name.length-a.name.length).find(z=>s.toLowerCase().startsWith(z.name.toLowerCase()+' '));
@@ -7066,7 +7076,11 @@ bootRubrum();
     if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);
   }
   // Große Flächen: Hintergrundoptik nur bis MAX_BACKDROP Höhe; Brechung (Chromium) wie bei den Leisten.
-  if ('ResizeObserver' in window) {
+  // WebKit (iPhone/iPad): keine Hintergrundfilter auf Inhaltsblöcken. Jeder Block wäre sonst eine eigene
+  // GPU-Ebene in Gerätepixeln (lange Normen: mehrere 10 MB je Block) – das führte zu Ruckeln/Springen beim
+  // Scrollen und zu Neuladen der Seite (z. B. beim Öffnen der Dateiauswahl für den Import). Die Blöcke
+  // bleiben durchscheinend und am Flächen-Regler; dahinter liegt ohnehin nur der ruhige Hintergrund.
+  if (blink && 'ResizeObserver' in window) {
     const sro = new ResizeObserver(entries => { for (const {target: el} of entries) {
       const on = el.offsetHeight > 0 && el.offsetHeight <= MAX_BACKDROP;
       if (on) el.setAttribute('data-lg-backdrop', ''); else el.removeAttribute('data-lg-backdrop');

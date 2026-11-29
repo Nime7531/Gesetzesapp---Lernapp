@@ -3,6 +3,10 @@
 1. Glas-Optik: Beim Navigieren zwischen Bereichen dürfen sich keine Brechungsfilter ansammeln (Speicher).
 2. Kontrast: „Start“ unter dem Markennamen hat auf der Auswahlplatte mindestens 4,5 : 1 (Dunkel, Navy).
 3. Reader: kein Liquid Glass (keine Hintergrundfilter an Leiste, Dock, Gesetzesansicht).
+4. WebKit (iPhone/iPad, emuliert): Inhaltsblöcke ohne Hintergrundfilter (GPU-Speicher → Scroll-Springen,
+   Neuladen der Seite beim Import); Kopfzeile/Navigation behalten ihr Glas.
+5. Normwechsel mit ‹ › bzw. im Inhaltsverzeichnis hält die Auswahl an ihrer Bildschirmposition.
+6. Import: Sicherungen älterer Versionen (.rubrum und JSON) werden übernommen.
 
 Run with Python, Playwright and a local Chromium (env CHROMIUM).
 """
@@ -71,6 +75,69 @@ def check_reader_without_glass(browser, url):
     assert all(f == "none" and pc in ("none", "normal") for f, pc in filters), f"Glas im Reader: {filters}"
 
 
+LONG = "\n".join(f"§ {i} Norm {i}\n(1) " + "Langer Satz zur Prüfung des Scrollens. " * 160 for i in range(1, 8))
+NO_BLINK = "Object.defineProperty(navigator,'userAgentData',{get:()=>undefined,configurable:true})"
+BLOCKS = "#m :is(.para,.rb-law-paper,.rb-card,.phone-section)"
+
+
+def check_webkit_blocks_without_backdrop(browser, url):
+    ctx = browser.new_context(viewport={"width": 393, "height": 852}, is_mobile=True, has_touch=True)
+    ctx.add_init_script(NO_BLINK)
+    page = ctx.new_page(); page.goto(url); page.wait_for_timeout(1000)
+    page.evaluate(ADD_LAW, LONG); page.evaluate("document.documentElement.style.setProperty('--paper-glass',1)"); page.wait_for_timeout(400)
+    blocks = page.evaluate(f"""[...document.querySelectorAll('{BLOCKS}')].map(e=>getComputedStyle(e,'::before').backdropFilter||getComputedStyle(e,'::before').webkitBackdropFilter||'none')""")
+    bar = page.evaluate("getComputedStyle(document.querySelector('#phone-nav'),'::before').backdropFilter")
+    marked = page.evaluate("document.querySelectorAll('[data-lg-backdrop]').length")
+    ctx.close()
+    assert blocks and all(b == "none" for b in blocks) and marked == 0, f"Hintergrundfilter auf Blöcken: {marked} / {set(blocks)}"
+    assert bar and bar != "none", f"Navigation ohne Glas: {bar}"
+
+
+def check_norm_switch_keeps_position(browser, url):
+    for vp in ({"width": 393, "height": 852}, {"width": 1180, "height": 820}):
+        page = browser.new_page(viewport=vp)
+        page.goto(url); page.wait_for_timeout(1000); page.evaluate(ADD_LAW, LONG)
+        page.evaluate("scrollTo(0,0)"); page.wait_for_timeout(200)
+        top = lambda: page.evaluate("Math.round(document.querySelector('#m .norm-nav').getBoundingClientRect().top)")
+        before = top()
+        page.evaluate("document.querySelector('#m .norm-nav button[aria-label=\"Nächste Norm\"]').click()"); page.wait_for_timeout(300)
+        after_next, key = top(), page.evaluate("document.querySelector('#m .norm-nav strong').textContent")
+        focus = page.evaluate("document.activeElement?.getAttribute('aria-label')")
+        page.evaluate("const t=document.querySelector('#toc');t.open=true;t.dispatchEvent(new Event('toggle'))"); page.wait_for_timeout(200)
+        toc_before = page.evaluate("Math.round(document.querySelector('#toc').getBoundingClientRect().top)")
+        page.evaluate("document.querySelectorAll('#toc .tr')[4].click()"); page.wait_for_timeout(300)
+        toc_after = page.evaluate("Math.round(document.querySelector('#toc').getBoundingClientRect().top)")
+        key2 = page.evaluate("document.querySelector('#m .norm-nav strong').textContent")
+        page.close()
+        assert key == "§ 2" and abs(after_next - before) <= 1, f"{vp['width']}px: ‹ › springt ({before} → {after_next}, {key})"
+        assert key2 == "§ 5" and abs(toc_after - toc_before) <= 1, f"{vp['width']}px: Inhaltsverzeichnis springt ({toc_before} → {toc_after}, {key2})"
+
+
+def check_legacy_import(browser, url):
+    import base64, io, json
+    from reportlab.pdfgen.canvas import Canvas
+    s = io.BytesIO(); c = Canvas(s, pagesize=(595, 842)); c.drawString(60, 760, "Alt"); c.showPage(); c.save()
+    pdf = base64.b64encode(s.getvalue()).decode()
+    law = {"id": "lalt", "name": "Altgesetz", "paras": [{"key": "§ 1", "text": "§ 1 Alt\n(1) Text."}]}
+    files = {
+        "gesetze-export-alt.json": json.dumps({"laws": [law], "marks": {}, "cn": []}),          # Format vom 15.11.
+        "gesetze-vollexport-alt.json": json.dumps({"laws": [law], "marks": {}, "scripts": [{"id": "salt", "name": "Altskript"}],
+                                                   "_pdfs": [{"id": "salt", "data": pdf}]}),        # JSON-Vollexport mit PDF (16.11.)
+    }
+    tmp = Path(os.environ.get("TMPDIR", "/tmp")) / "rubrum-import"; tmp.mkdir(exist_ok=True)
+    problems = []
+    for name, body in files.items():
+        (tmp / name).write_text(body, encoding="utf-8")
+        page = browser.new_page(viewport={"width": 393, "height": 852}); page.on("dialog", lambda d: d.accept())
+        page.goto(url); page.wait_for_timeout(1000)
+        page.evaluate("modal('restore')"); page.set_input_files("#xf", str(tmp / name)); page.locator("#xi").click()
+        page.wait_for_function("S.laws.some(l=>l.name==='Altgesetz')||/nicht durchgeführt/.test(document.querySelector('#me').textContent)", timeout=20000)
+        got = page.evaluate("[S.laws.map(l=>l.name).join(),(S.scripts||[]).length,document.querySelector('#me').textContent]")
+        page.close()
+        if got[0] != "Altgesetz" or ("vollexport" in name and got[1] != 1): problems.append(f"{name}: {got}")
+    assert not problems, "; ".join(problems)
+
+
 if __name__ == "__main__":
     root = Path(__file__).resolve().parents[1]
     handler = partial(SimpleHTTPRequestHandler, directory=root)
@@ -82,7 +149,10 @@ if __name__ == "__main__":
             results = []
             for name, fn in (("Keine Filter-Ansammlung", check_no_filter_growth),
                              ("Kontrast Markenzusatz", check_brand_contrast),
-                             ("Reader ohne Glas", check_reader_without_glass)):
+                             ("Reader ohne Glas", check_reader_without_glass),
+                             ("WebKit: Blöcke ohne Hintergrundfilter", check_webkit_blocks_without_backdrop),
+                             ("Normwechsel hält Position", check_norm_switch_keeps_position),
+                             ("Import älterer Sicherungen", check_legacy_import)):
                 try: fn(browser, url); results.append(f"OK    {name}")
                 except Exception as e: results.append(f"FEHLER {name}: {str(e).splitlines()[0][:160]}")
             browser.close()
