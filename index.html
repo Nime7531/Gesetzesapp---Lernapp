@@ -1744,6 +1744,9 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
       content:"";position:absolute;inset:-1px;border-radius:inherit;pointer-events:none;z-index:-1;
     }
     :is(#m :is(.para,.skc,.lk-c,.kt,.tkc,.tmc,.rb-card,.rb-faq,.rb-learn-tools,.cal,.wd,.phone-section,.backup-picker):not(:is(.para,.skc,.lk-c,.kt,.tkc,.tmc,.rb-card,.rb-faq,.rb-learn-tools,.cal,.wd,.phone-section,.backup-picker) *),#sb:not(:empty))[data-lg-backdrop]::before { -webkit-backdrop-filter:var(--lg-backdrop);backdrop-filter:var(--lg-backdrop) }
+    /* Scrollen: Blockfilter ruhen (jeder sichtbare Block müsste sonst pro Bild neu weichgezeichnet werden → Ruckeln).
+       Dahinter liegt nur der ruhige Hintergrund; nach dem Scrollen ist die Optik wieder vollständig. */
+    :root[data-lg-scrolling] :is(#m :is(.para,.skc,.lk-c,.kt,.tkc,.tmc,.rb-card,.rb-faq,.rb-learn-tools,.cal,.wd,.phone-section,.backup-picker):not(:is(.para,.skc,.lk-c,.kt,.tkc,.tmc,.rb-card,.rb-faq,.rb-learn-tools,.cal,.wd,.phone-section,.backup-picker) *),#sb:not(:empty))[data-lg-backdrop]::before { -webkit-backdrop-filter:none;backdrop-filter:none }
     :root[data-lg-refract] :is(#m :is(.para,.skc,.lk-c,.kt,.tkc,.tmc,.rb-card,.rb-faq,.rb-learn-tools,.cal,.wd,.phone-section,.backup-picker):not(:is(.para,.skc,.lk-c,.kt,.tkc,.tmc,.rb-card,.rb-faq,.rb-learn-tools,.cal,.wd,.phone-section,.backup-picker) *),#sb:not(:empty))[data-lg-backdrop] {
       --lg-backdrop:var(--lg-refract,) blur(calc(var(--lg-level)*(1 - var(--lg-level))*4*20px + var(--lg-level)*10px)) saturate(calc(1 + var(--lg-level)*.9)) brightness(var(--lg-bright));
     }
@@ -2629,7 +2632,21 @@ window.addEventListener('storage',e=>{
   storageConflict=true;storageProblem=conflictMessage;storageStatus();
 });
 function storageStatus(){for(const b of document.querySelectorAll('[data-storage-status]')){b.hidden=!storageProblem;b.textContent=storageProblem}$('#raw-backup').hidden=!broken}
-const save=async()=>{if(broken===null){try{await store(S);storageProblem='';fsave()}catch(e){if(!storageConflict)storageProblem='Nicht im Browser gespeichert. Bitte einen JSON-Export erstellen.'}}storageStatus()};
+const saveNow=async()=>{if(broken===null){try{await store(S);storageProblem='';fsave()}catch(e){if(!storageConflict)storageProblem='Nicht im Browser gespeichert. Bitte einen JSON-Export erstellen.'}}storageStatus()};
+/* Speichern nach dem nächsten Bild statt mitten in der Eingabe: JSON.stringify des ganzen Stands (mit Gesetzen mehrere MB)
+   verzögerte sonst jede Markierung sichtbar. Mehrere save() im selben Bild werden zu einem Schreibvorgang. flushSave()
+   schreibt sofort (Seite verlassen/verstecken, vor Sync, Import und Dateiverbindung). Format und Ablauf von store() unverändert. */
+let saveQueued=null;
+function flushSave(){const q=saveQueued;if(q)q.run();return q?.promise}
+const save=()=>{
+  if(saveQueued)return saveQueued.promise;
+  let resolve;const q={promise:new Promise(r=>resolve=r),done:false};
+  q.run=()=>{if(q.done)return;q.done=true;if(saveQueued===q)saveQueued=null;clearTimeout(q.fallback);resolve(saveNow())};
+  saveQueued=q;
+  if(document.hidden){q.run();return q.promise}
+  requestAnimationFrame(()=>setTimeout(q.run,0));q.fallback=setTimeout(q.run,150);
+  return q.promise;
+};
 const $=s=>document.querySelector(s);
 let cur=S.laws[0]&&S.laws[0].id,view='read',q='',lim=60,pend=null,mode='',delArm=false;
 const readSessionKey='rubrum.ipad.navigation',phoneSessionKey='rubrum.phone.navigation',normSessionKey='rubrum.norm.navigation';
@@ -3371,7 +3388,7 @@ if(archive!==null){
 storageStatus();return {mark:committedMark};
 }
 $('#xi').onclick=async()=>{const f=$('#xf').files[0];if(!f||dataBusy)return;if(scriptBusy){$('#me').textContent='Noch läuft ein PDF-Speichervorgang. Danach kannst du die gewählte Datei erneut prüfen.';return;}
-setDataBusy(true);await stateWrites;
+setDataBusy(true);flushSave();await stateWrites;
 const merge=$('#xm').checked;$('#me').textContent='Datei wird geprüft …';
 try{const start=JSON.stringify(S),mark=localMark();
 const guard=()=>{checkStorageRevision();if(JSON.stringify(S)!==start||localMark()!==mark||closeReader)throw Error('Die lokalen Daten wurden während des Imports geändert. Bitte erneut versuchen.');};
@@ -4710,7 +4727,7 @@ $('#gear').dataset.s=FS?(fstat==='ok'?'ok':'warn'):''}
 function fwrite(){clearTimeout(ft);if(!fh||fstat!=='ok'||connecting||broken!==null||storageConflict)return writes;const handle=fh;
 return writes=writes.then(async()=>{if(handle!==fh||fstat!=='ok'||connecting||storageConflict)return;let w;try{checkStorageRevision();const data=JSON.stringify(S);const actual=await (await handle.getFile()).text();if(actual!==fileRevision)throw Error('Datei wurde außerhalb von Rubrum geändert.');if(data===actual)return;w=await handle.createWritable();await w.write(data);checkStorageRevision();await w.close();fileRevision=data}catch(e){try{await w?.abort()}catch{}if(handle===fh){fstat='err';fui();toast('Datendatei nicht gespeichert: '+e.message+' Bitte Export erstellen.')}}})}
 function fsave(){clearTimeout(ft);ft=setTimeout(fwrite,240)}
-async function connect(open){if(connecting||dataBusy||scriptBusy)return;connecting=true;setDataBusy(true);const state=JSON.stringify(S);
+async function connect(open){if(connecting||dataBusy||scriptBusy)return;flushSave();connecting=true;setDataBusy(true);const state=JSON.stringify(S);
 try{if(!open&&fh&&fstat==='ok'){connecting=false;await fwrite();return}
 const handle=open?(await showOpenFilePicker({types:FT}))[0]:fh||await showSaveFilePicker({suggestedName:'gesetze-daten.json',types:FT});
 if(await handle.requestPermission({mode:'readwrite'})!=='granted')throw Error('Schreibberechtigung fehlt.');
@@ -6711,6 +6728,7 @@ function wireReaderPinch(body,zoom,getZoom,currentPage,cancelInk){
 function flushPendingSave(){
   if(saveReaderPosition)saveReaderPosition();
   if(saveReaderPosition||tt2){clearTimeout(tt2);tt2=null;save()}
+  flushSave();
 }
 window.addEventListener('pagehide',flushPendingSave);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flushPendingSave()});
@@ -6791,6 +6809,7 @@ async function runSync(action='auto',manual=false){
   if(broken!==null&&!['receive','copy'].includes(action)){syncState.textContent='Zuerst den beschädigten Stand sichern und wiederherstellen.';return}
   let locked=false;
   syncRunning=true;syncState.textContent='Serverstand wird geprüft …';
+  flushSave();await stateWrites;
   const headers={Authorization:'Bearer '+token};
   const api=(method,opts={})=>fetch(syncPath,{...opts,method,headers:{...headers,...opts.headers},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(180000)});
   let start;
@@ -6897,6 +6916,18 @@ if(entryNorm)focusNorm(entryNorm.start);
 if(restoringReader)skOpen(savedView.readerId).finally(()=>{restoringReader=false;rememberReadingView()});
 }
 bootRubrum();
+/* Suchindex im Leerlauf vorbereiten: der erste Tastendruck in der Suche faltete sonst alle Normen auf einmal
+   (bei mehreren großen Gesetzen > 200 ms Blockade). Nutzt denselben Cache wie searchDoc; ändert keine Ergebnisse. */
+(function warmSearch(){
+  const idle=window.requestIdleCallback?f=>requestIdleCallback(f,{timeout:4000}):f=>setTimeout(()=>f({timeRemaining:()=>8}),200);
+  let li=0,pi=0;
+  const step=deadline=>{
+    const until=performance.now()+Math.min(8,Math.max(2,deadline.timeRemaining()));
+    while(li<S.laws.length&&performance.now()<until){const ps=S.laws[li].paras;if(pi<ps.length)searchDoc(ps[pi++]);else{li++;pi=0}}
+    if(li<S.laws.length)idle(step);
+  };
+  setTimeout(()=>idle(step),1500);
+})();
 </script>
 <script id="rubrum-symbols">
 /* Rubrum · Symbole. Ersetzt als Icon verwendete Schriftzeichen und Emoji (＋ ‹ › ✎ 🗑 ⠿ …) durch
@@ -7101,6 +7132,21 @@ bootRubrum();
       }).observe(document.body, {childList: true, subtree: true});
     };
     if (document.body) watch(); else document.addEventListener('DOMContentLoaded', watch);
+    // Während des Scrollens ruhen die Blockfilter (CSS :root[data-lg-scrolling]); 160 ms nach dem letzten Scroll wieder an.
+    // Sofort bei Scroll-Absicht (Rad, Wischen, Scroll-Tasten); sonst ab dem zweiten Scroll-Ereignis in Folge (Scrollbalken).
+    // Einmalige Sprünge (Bereichswechsel, scrollTo) schalten nicht um.
+    let calm = 0, last = 0, intent = 0;
+    const calmDown = () => {
+      if (!calm) root.setAttribute('data-lg-scrolling', '');
+      clearTimeout(calm); calm = setTimeout(() => { calm = 0; root.removeAttribute('data-lg-scrolling'); }, 160);
+    };
+    const wish = () => { intent = performance.now(); };
+    for (const type of ['wheel', 'touchmove']) document.addEventListener(type, wish, {capture: true, passive: true});
+    document.addEventListener('keydown', e => { if (/^(Arrow(Up|Down)|Page(Up|Down)|Home|End| )$/.test(e.key)) wish(); }, {capture: true, passive: true});
+    document.addEventListener('scroll', () => {
+      const now = performance.now(), streak = now - last < 120; last = now;
+      if (calm || streak || now - intent < 400) calmDown();
+    }, {capture: true, passive: true});
   }
   // Leuchten startet unter dem Finger und breitet sich über die Leiste aus (Apple: „illuminates from within“).
   let lit = null, timer = 0;

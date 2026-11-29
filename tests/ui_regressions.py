@@ -7,6 +7,9 @@
    Neuladen der Seite beim Import); Kopfzeile/Navigation behalten ihr Glas.
 5. Normwechsel mit ‹ › bzw. im Inhaltsverzeichnis hält die Auswahl an ihrer Bildschirmposition.
 6. Import: Sicherungen älterer Versionen (.rubrum und JSON) werden übernommen.
+7. Speichern: erst nach dem nächsten Bild, gebündelt; sofort beim Verlassen der Seite (pagehide).
+8. Suche: Suchindex wird im Leerlauf vorbereitet (erster Tastendruck ohne Neuaufbau).
+9. Scrollen (Chromium): Blockfilter ruhen während des Scrollens und sind danach wieder vollständig da.
 
 Run with Python, Playwright and a local Chromium (env CHROMIUM).
 """
@@ -138,6 +141,52 @@ def check_legacy_import(browser, url):
     assert not problems, "; ".join(problems)
 
 
+COUNT = """() => { window.__n=0; const JS=JSON.stringify; JSON.stringify=function(v,...a){ if(v===S) __n++; return JS.call(this,v,...a) } }"""
+
+
+def check_save_after_paint(browser, url):
+    page = browser.new_page(viewport={"width": 393, "height": 852})
+    page.goto(url); page.wait_for_timeout(1000); page.evaluate(ADD_LAW, LAW); page.wait_for_timeout(400)
+    page.evaluate(COUNT)
+    sync_n = page.evaluate("() => { applyHl(1,{k:law().paras[0].key,s:2,e:8},true); save(); save(); return __n }")
+    page.wait_for_timeout(400)
+    later_n = page.evaluate("__n")
+    stored = page.evaluate("JSON.parse(localStorage.getItem('gesetzeapp.v1')).marks[cur][law().paras[0].key].hl.length")
+    page.evaluate("__n=0")
+    hide_n = page.evaluate("() => { S.cn=['x']; save(); window.dispatchEvent(new Event('pagehide')); return __n }")
+    page.close()
+    assert sync_n == 0, f"Speichern blockiert die Eingabe ({sync_n}× serialisiert vor dem Bild)"
+    assert later_n == 1 and stored == 1, f"Gebündeltes Speichern fehlerhaft (Schreibvorgänge {later_n}, gespeichert {stored})"
+    assert hide_n == 1, f"pagehide schreibt nicht sofort ({hide_n})"
+
+
+def check_search_warm(browser, url):
+    page = browser.new_page(viewport={"width": 393, "height": 852})
+    page.goto(url); page.wait_for_timeout(800); page.evaluate(ADD_LAW, LONG); page.reload(); page.wait_for_timeout(3500)
+    misses = page.evaluate("""() => { let n=0; const f=window.sentenceDisplay; window.sentenceDisplay=t=>{n++;return f(t)};
+        const hits=lawMatches(law(),'Satz').length; window.sentenceDisplay=f; return [n,hits] }""")
+    page.close()
+    assert misses[1] > 0 and misses[0] == 0, f"Suchindex nicht vorbereitet ({misses[0]} Normen beim ersten Tastendruck neu gefaltet)"
+
+
+def check_scroll_calm(browser, url):
+    page = browser.new_page(viewport={"width": 1180, "height": 820})
+    page.goto(url); page.wait_for_timeout(800); page.evaluate(ADD_LAW, LONG)
+    page.evaluate("lawListStart=0; draw(); scrollTo(0,0); document.documentElement.style.setProperty('--paper-glass',.5)"); page.wait_for_timeout(500)
+    F = "() => [...document.querySelectorAll('#m [data-lg-backdrop]')].filter(e=>getComputedStyle(e,'::before').backdropFilter!=='none').length"
+    rest = page.evaluate(F)
+    page.evaluate("() => { window.__during=null; addEventListener('scroll', () => requestAnimationFrame(() => { if(__during===null) __during=[...document.querySelectorAll('#m [data-lg-backdrop]')].filter(e=>getComputedStyle(e,'::before').backdropFilter!=='none').length }), {once:true}) }")
+    page.mouse.move(600, 400); page.mouse.wheel(0, 300); page.wait_for_function("__during!==null", timeout=3000)
+    during = page.evaluate("__during")
+    page.wait_for_timeout(400)
+    after = page.evaluate(F)
+    page.evaluate("scrollTo(0,0)"); page.wait_for_timeout(30)
+    jump = page.evaluate("document.documentElement.hasAttribute('data-lg-scrolling')")
+    page.close()
+    assert rest > 0 and during == 0 and after == rest, f"Blockfilter beim Scrollen: Ruhe {rest}, Scrollen {during}, danach {after}"
+    assert not jump, "Einmaliger Sprung (scrollTo) schaltet die Blockfilter ab"
+
+
 if __name__ == "__main__":
     root = Path(__file__).resolve().parents[1]
     handler = partial(SimpleHTTPRequestHandler, directory=root)
@@ -152,7 +201,10 @@ if __name__ == "__main__":
                              ("Reader ohne Glas", check_reader_without_glass),
                              ("WebKit: Blöcke ohne Hintergrundfilter", check_webkit_blocks_without_backdrop),
                              ("Normwechsel hält Position", check_norm_switch_keeps_position),
-                             ("Import älterer Sicherungen", check_legacy_import)):
+                             ("Import älterer Sicherungen", check_legacy_import),
+                             ("Speichern nach dem Bild", check_save_after_paint),
+                             ("Suchindex im Leerlauf", check_search_warm),
+                             ("Scrollen ohne Blockfilter", check_scroll_calm)):
                 try: fn(browser, url); results.append(f"OK    {name}")
                 except Exception as e: results.append(f"FEHLER {name}: {str(e).splitlines()[0][:160]}")
             browser.close()
