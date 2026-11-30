@@ -3293,7 +3293,11 @@ const mkAll=async()=>{
   for(const item of state.scripts||[]){
     const r=await scriptRecord(item.id);
     if(!r?.blob)throw Error('Skriptdatei fehlt: '+item.name);
-    files.push(r.blob);pdfs.push({id:item.id,size:r.blob.size,th:await scriptThumbnail(item.id),ink:await storedInk(item.id)});
+    // Länge aus den tatsächlich gelesenen Bytes: sonst passen angegebene und geschriebene Länge nicht zusammen
+    const bytes=await fileBytes(r.blob),head=new TextDecoder('latin1').decode(new Uint8Array(bytes,0,Math.min(1024,bytes.byteLength)));
+    if(!head.includes('%PDF-'))throw Error('Skriptdatei beschädigt: '+item.name);
+    const blob=bytes.byteLength===r.blob.size?r.blob:new Blob([bytes],{type:'application/pdf'});
+    files.push(blob);pdfs.push({id:item.id,size:blob.size,th:await scriptThumbnail(item.id),ink:await storedInk(item.id)});
   }
   const meta=new Blob([JSON.stringify({state,pdfs})]);
   if(meta.size>manifestLimit)throw Error('Kalender, Katalog und Anmerkungen überschreiten die Metadatengrenze (32 MiB).');
@@ -3364,6 +3368,21 @@ async function readLegacy(f,progress){
   if(keys.size!==files.length)throw Error('Unbekannte PDF-Felder im Altarchiv.');
   return o;
 }
+let importNotes=[];
+async function recoverPackedPdfs(f,start,count){
+  const chunk=4*1024*1024,starts=[];let carry=new Uint8Array(0);
+  for(let at=start;at<f.size;at+=chunk){
+    const part=new Uint8Array(await fileBytes(f.slice(at,Math.min(f.size,at+chunk)))),buf=new Uint8Array(carry.length+part.length);
+    buf.set(carry);buf.set(part,carry.length);const off=at-carry.length;
+    for(let i=0;i+5<=buf.length;i++)if(buf[i]===37&&buf[i+1]===80&&buf[i+2]===68&&buf[i+3]===70&&buf[i+4]===45){const p=off+i;if(!starts.length||p>starts.at(-1))starts.push(p)}
+    carry=buf.slice(Math.max(0,buf.length-4));
+  }
+  if(!starts.length||starts[0]!==start)return null;
+  let cut=starts;
+  if(cut.length>count){cut=[start];for(const p of starts.slice(1)){const tail=new TextDecoder('latin1').decode(await fileBytes(f.slice(Math.max(start,p-64),p)));if(/%%EOF[\s\0]*$/.test(tail))cut.push(p)}}
+  if(cut.length!==count)return null;
+  return cut.map((p,i)=>f.slice(p,i+1<cut.length?cut[i+1]:f.size,'application/pdf'));
+}
 async function readBackup(f,progress){
   const header=await fileBytes(f.slice(0,12));
   if(new TextDecoder().decode(header.slice(0,8))!==packMagic)return validateData(await readLegacy(f,progress));
@@ -3372,12 +3391,20 @@ async function readBackup(f,progress){
   if(!n||n>manifestLimit||12+n>f.size)throw Error('Ungültige Backup-Metadaten.');
   const {state,pdfs}=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await fileBytes(f.slice(12,12+n))));
   validateData(state);if(!Array.isArray(pdfs))throw Error('Skriptverzeichnis fehlt.');
-  let at=12+n;
-  state._pdfs=pdfs.map(r=>{
-    if(!object(r)||!Number.isSafeInteger(r.size)||r.size<=0||r.size>f.size-at)throw Error('Die Länge einer PDF ist ungültig.');
+  let at=12+n,problem='';
+  const sized=pdfs.map(r=>{
+    if(!object(r))throw Error('Ungültiger PDF-Eintrag.');
+    if(problem||!Number.isSafeInteger(r.size)||r.size<=0||r.size>f.size-at){problem||='Die Länge einer PDF ist ungültig.';return {...r}}
     const data=f.slice(at,at+r.size,'application/pdf');at+=r.size;return {...r,data};
   });
-  if(at!==f.size)throw Error('Backup enthält nicht zugeordnete Daten.');
+  if(!problem&&at!==f.size)problem='Backup enthält nicht zugeordnete Daten.';
+  if(!problem){state._pdfs=sized;return state}
+  // Rettung: Die PDFs liegen hintereinander in der Datei. Angegebene Längen passen nicht (Vollexporte von iOS mit
+  // falschen Dateiverweisen), also Grenzen über „%PDF-“ (hinter „%%EOF“) bestimmen und in Reihenfolge zuordnen.
+  const parts=pdfs.length?await recoverPackedPdfs(f,12+n,pdfs.length):null;
+  if(!parts)throw Error(problem);
+  state._pdfs=pdfs.map((r,i)=>({...r,size:parts[i].size,data:parts[i],recovered:true}));
+  importNotes.push('Die PDF-Längen im Backup waren fehlerhaft; '+parts.length+' PDF'+(parts.length>1?'s wurden':' wurde')+' anhand der Dateigrenzen zugeordnet. Bitte unter Skripte „PDFs prüfen“.');
   return state;
 }
 $('#xa').onclick=async()=>{if(dataBusy||scriptBusy)return;setDataBusy(true);$('#me').textContent='Vollexport wird erstellt …';try{const f=await mkAll();download(f,f.name);$('#me').textContent='Vollexport mit Skript-PDFs erstellt.'}catch(e){$('#me').textContent='Vollexport fehlgeschlagen: '+e.message}finally{setDataBusy(false)}};
@@ -3413,7 +3440,8 @@ for(const r of o._pdfs){
     for(let i=0;i<blob.length;i+=size){const part=blob.slice(i,i+size);if(i+size<blob.length&&part.includes('='))throw Error('Vorzeitiges Ende der PDF-Daten.');p.push(base64Bytes(part))}
     blob=new Blob(p,{type:'application/pdf'});
   }
-  await verifyRestorePdf(blob,scripts.get(r.id).name);
+  try{await verifyRestorePdf(blob,scripts.get(r.id).name)}
+  catch(e){if(!r.recovered)throw e;importNotes.push('„'+scripts.get(r.id).name+'“ hatte keine lesbare PDF und muss neu hochgeladen werden.');continue}
   out.push([r.id,{blob,th:typeof r.th==='string'&&r.th.startsWith('data:image/jpeg;base64,')?r.th:''},r.ink==null?null:validInk(r.ink)]);
 }
 return out}
@@ -3452,7 +3480,7 @@ storageStatus();return {mark:committedMark};
 }
 $('#xi').onclick=async()=>{const f=$('#xf').files[0];if(!f||dataBusy)return;if(scriptBusy){$('#me').textContent='Noch läuft ein PDF-Speichervorgang. Danach kannst du die gewählte Datei erneut prüfen.';return;}
 setDataBusy(true);flushSave();await stateWrites;
-const merge=$('#xm').checked;$('#me').textContent='Datei wird geprüft …';
+const merge=$('#xm').checked;$('#me').textContent='Datei wird geprüft …';importNotes=[];
 try{const start=JSON.stringify(S),mark=localMark();
 const guard=()=>{checkStorageRevision();if(JSON.stringify(S)!==start||localMark()!==mark||closeReader)throw Error('Die lokalen Daten wurden während des Imports geändert. Bitte erneut versuchen.');};
 const o=await readBackup(f,n=>{$('#me').textContent='JSON-Backup wird gelesen · '+n+' %'});if(merge){if(broken!==null)throw Error('Zuerst den defekten Browserstand sichern und einen gültigen Stand wiederherstellen.');
@@ -3461,7 +3489,7 @@ if(!await rbConfirm('Nur Gesetze und ihre Markierungen übernehmen?'+(overlap?' 
 for(const l of o.laws)current.set(l.id,l);const next={...S,laws:[...current.values()],marks:{...S.marks}};for(const l of o.laws)next.marks[l.id]=o.marks[l.id]||{};
 if(o.cn)next.cn=o.cn;await store(next,guard);S=next;
 }else{if(!await rbConfirm('Aktuellen App-Datenstand ersetzen? Vorher bei Bedarf einen Vollexport erstellen.','Ersetzen')){$('#me').textContent='Import abgebrochen.';return}if(!await replaceData(o,guard)){$('#me').textContent='Import abgebrochen.';return}}
-$('#xf').value='';resetAfterImport();fsave();setDataBusy(false);closeDialog('#md');toast(merge?'Gesetze importiert.':'Datenstand wiederhergestellt.');
+$('#xf').value='';resetAfterImport();fsave();setDataBusy(false);closeDialog('#md');toast((merge?'Gesetze importiert.':'Datenstand wiederhergestellt.')+(importNotes.length&&!merge?' '+importNotes.join(' '):''));
 }catch(x){$('#me').textContent='Import nicht durchgeführt: '+(x?.message||'Unbekannter Fehler')}finally{setDataBusy(false)}};
 function resetAfterImport(){
 const ref=linkedNorm();missingFundstelle=requestedFundstelle()&&!ref;normFocus=ref?.key||null;
@@ -4087,6 +4115,42 @@ async function scriptRecord(id){
   if(record?.blob instanceof ArrayBuffer)record.blob=new Blob([record.blob],{type:'application/pdf'});
   return record;
 }
+/* Gespeicherte PDF mit den Quell-Bytes vergleichen (Länge sowie Anfang und Ende). */
+async function verifyStoredPdf(id,source){
+  const rec=await scriptRecord(id),got=rec?.blob?new Uint8Array(await fileBytes(rec.blob)):null,want=new Uint8Array(source),edge=65536;
+  const same=(a,b,from,to)=>{for(let i=from;i<to;i++)if(a[i]!==b[i])return false;return true};
+  if(!got||got.length!==want.length||!same(got,want,0,Math.min(edge,want.length))||!same(got,want,Math.max(0,want.length-edge),want.length))
+    throw Error('PDF wurde im Browser nicht korrekt gespeichert');
+}
+/* Gespeicherte PDF eines Skripts austauschen (z. B. wenn sie nicht zum Skript passt). Anmerkungen, Lesezeichen und Name bleiben. */
+async function replaceScriptPdf(s,f){
+  if(dataBusy||scriptBusy||broken!==null)return toast('Ein Speichervorgang läuft. Bitte danach erneut versuchen.');
+  if(!/\.pdf$/i.test(f.name)&&f.type!=='application/pdf')return toast('Bitte eine PDF-Datei wählen.');
+  scriptBusy=true;let task;
+  try{
+    const raw=await fileBytes(f),copy=raw.slice(0);task=loadPdf(raw);const pdf=await task.promise;let th='';
+    if(s.pages&&pdf.numPages!==s.pages&&!await rbConfirm('Die gewählte PDF hat '+pdf.numPages+' statt '+s.pages+' Seiten. Anmerkungen hängen an Seitenzahlen. Trotzdem verwenden?','Verwenden',false))return;
+    try{const pg=await pdf.getPage(1),v0=pg.getViewport({scale:1}),v=pg.getViewport({scale:240/v0.width}),cv=document.createElement('canvas');cv.width=v.width;cv.height=v.height;await pg.render({canvasContext:cv.getContext('2d'),viewport:v}).promise;th=cv.toDataURL('image/jpeg',.72)}catch{}
+    const put=blob=>dbRun(dbName,'f','readwrite',st=>{st.put({blob,th},s.id);st.put(th,thumbKey(s.id))});
+    try{await put(new Blob([copy],{type:'application/pdf'}))}catch(e){if(!['UnknownError','DataCloneError'].includes(e?.name))throw e;await put(copy)}
+    await verifyStoredPdf(s.id,copy);thumbnails.delete(s.id);
+    s.pages=pdf.numPages;s.size=copy.byteLength;save();toast('PDF für „'+s.name+'“ ersetzt.');
+  }catch(e){toast('PDF nicht ersetzt: '+(e?.message||'Datei nicht lesbar'))}
+  finally{await task?.destroy().catch(()=>{});scriptBusy=false;if(view==='skr')draw()}
+}
+/* Alle gespeicherten PDFs gegen ihre Skriptdaten prüfen (Seitenzahl und Größe). */
+async function checkScriptPdfs(){
+  if(dataBusy||scriptBusy)return toast('Ein Speichervorgang läuft.');
+  const bad=[];
+  for(const s of S.scripts){
+    let task;try{const rec=await scriptRecord(s.id);if(!rec?.blob){bad.push(s.name+' (fehlt)');continue}
+      const bytes=await fileBytes(rec.blob),length=bytes.byteLength;task=loadPdf(bytes);const pdf=await task.promise;   // pdf.js übernimmt den Puffer
+      if((s.pages&&pdf.numPages!==s.pages)||(s.size&&length!==s.size))bad.push(s.name+' ('+pdf.numPages+' statt '+s.pages+' Seiten)');
+    }catch{bad.push(s.name+' (nicht lesbar)')}finally{await task?.destroy().catch(()=>{})}
+  }
+  if(!bad.length)return toast('Alle '+S.scripts.length+' PDFs passen zu ihren Skripten.');
+  await rbConfirm(bad.length+' PDF'+(bad.length>1?'s passen':' passt')+' nicht: '+bad.join(', ')+'. Über „PDF ersetzen“ (⟳) an der Skriptkarte die richtige Datei wählen; Anmerkungen bleiben erhalten.','Verstanden',false);
+}
 async function restorePdfs(entries){
   try{await writePdfRecords(entries);return}
   catch(error){if(!['UnknownError','DataCloneError'].includes(error?.name))throw error}
@@ -4125,11 +4189,14 @@ async function skAdd(files){if(dataBusy||scriptBusy||broken!==null)return report
 for(const f of files){
 reportScriptImport('PDF wird importiert · '+(++index)+' / '+files.length+' · '+f.name);
 if(!/\.pdf$/i.test(f.name)&&f.type!=='application/pdf'){failed.push(f.name+' (PDF-Datei erforderlich)');continue}
-let task;try{task=loadPdf(await fileBytes(f));const pdf=await task.promise;let th='';
+let task;try{const raw=await fileBytes(f),copy=raw.slice(0);if(!copy.byteLength)throw Error('Datei ist leer');task=loadPdf(raw);const pdf=await task.promise;let th='';
 try{const pg=await pdf.getPage(1),v0=pg.getViewport({scale:1}),v=pg.getViewport({scale:240/v0.width}),cv=document.createElement('canvas');cv.width=v.width;cv.height=v.height;await pg.render({canvasContext:cv.getContext('2d'),viewport:v}).promise;th=cv.toDataURL('image/jpeg',.72)}catch(e){}
 let id;do{id=uid()}while(await occupiedScriptId(id));
-const fid=guessF(f.name),entry={id,name:f.name.replace(/\.pdf$/i,''),f:fid,pages:pdf.numPages,size:f.size,added:Date.now(),opened:0,last:1,bm:[]};
-await restorePdfs([[id,{blob:f,th},null]]);
+const fid=guessF(f.name),entry={id,name:f.name.replace(/\.pdf$/i,''),f:fid,pages:pdf.numPages,size:copy.byteLength,added:Date.now(),opened:0,last:1,bm:[]};
+/* Gespeichert wird eine Kopie der gelesenen Bytes, nicht das Datei-Objekt der Auswahl: iOS legte bei mehreren gleichzeitig
+   gewählten PDFs Verweise ab, die später alle auf die erste Datei zeigten. Danach zurücklesen und vergleichen. */
+await restorePdfs([[id,{blob:new Blob([copy],{type:'application/pdf'}),th},null]]);
+try{await verifyStoredPdf(id,copy)}catch(e){await dbRun(dbName,'f','readwrite',st=>deleteScriptRecords(st,id)).catch(()=>{});throw e}
 try{const before=JSON.stringify(S),next={...S,scripts:[...S.scripts,entry]};await store(next,()=>{if(JSON.stringify(S)!==before)throw Error('Lokaler Stand inzwischen geändert.')});S=next;fsave()}
 catch(e){await dbRun(dbName,'f','readwrite',st=>deleteScriptRecords(st,id)).catch(()=>{});throw e}
 if(!fid)un++;n++}
@@ -4141,7 +4208,7 @@ if(n||failed.length)reportScriptImport([n?n+' Skript'+(n>1?'e':'')+' hinzugefüg
 if(view==='skr'&&!readerId)draw();
 }finally{scriptBusy=false}}
 function skrV(m,activeId=null){ini();const all=S.scripts,top=el('div','row'),h=el(activeId?'h2':'h1','area-heading','Skripte');h.style.margin='0';top.style.justifyContent='space-between';
-const inp=el('input');inp.type='file';inp.accept='.pdf,application/pdf';inp.multiple=true;inp.setAttribute('aria-label','Skript-PDFs auswählen');inp.onchange=()=>{skAdd([...inp.files]);inp.value=''};
+const inp=el('input');inp.type='file';inp.accept='.pdf,application/pdf';inp.multiple=true;inp.setAttribute('aria-label','Skript-PDFs auswählen');inp.onchange=async()=>{const files=[...inp.files];try{await skAdd(files)}finally{inp.value=''}};
 top.append(h);m.append(top);
 if(activeId===null){
 top.append(inp);
@@ -4151,7 +4218,7 @@ m.ondragover=e=>e.preventDefault();m.ondrop=e=>{e.preventDefault();if(e.dataTran
 }
 const tb=el('div','row'),q=fi('search',skq,v=>{skq=v;rg()},'Skript suchen …','220px'),so=el('select');[['last','Zuletzt geöffnet'],['name','Name'],['new','Neueste zuerst']].forEach(([v,n])=>{const o=el('option',null,n);o.value=v;so.append(o)});so.value=sko;so.onchange=()=>{sko=so.value;rg()};
 q.setAttribute('aria-label','Skripte suchen');so.setAttribute('aria-label','Skripte sortieren');
-const chips=el('div','row'),gw=el('div');tb.append(q,so);m.append(tb,chips,gw);
+const chips=el('div','row'),gw=el('div');tb.append(q,so);if(all.length){const ck=inkButton('PDFs prüfen',()=>checkScriptPdfs());ck.title='Prüft, ob jede gespeicherte PDF zu ihrem Skript passt';tb.append(ck)}m.append(tb,chips,gw);
 const nof=x=>!S.fach.some(f=>f.id===x.f);
 function compactRow(s){
   const button=el('button','sv-script',s.name);
@@ -4162,10 +4229,11 @@ function compactRow(s){
 function card(s){const c=el('div','skc'),im=el('button','skt','PDF');im.id='script-'+s.id;im.setAttribute('aria-label','Skript öffnen: '+s.name);im.onclick=()=>skOpen(s.id);scriptThumbnail(s.id).then(th=>{if(im.isConnected&&th){const i=el('img');i.alt='';i.src=th;im.replaceChildren(i)}});
 const t=inkButton(s.name,()=>skOpen(s.id));t.className='skn script-title';t.title=s.name;
 const sl=el('select');sl.setAttribute('aria-label','Fach für '+s.name);[['','Ohne Fach'],...S.fach.map(f=>[f.id,f.name])].forEach(([v,n])=>{const o=el('option',null,n);o.value=v;sl.append(o)});sl.value=nof(s)?'':s.f;sl.onchange=()=>{s.f=sl.value;save();rg()};
-const rn=el('button',null,'✎'),dl=el('button',null,'🗑'),ar=el('div','row');ar.style.margin=0;[rn,dl].forEach(b=>b.style.cssText='padding:3px 10px;font-size:13px');
+const rn=el('button',null,'✎'),rp=el('button',null,'⟳'),dl=el('button',null,'🗑'),ar=el('div','row');ar.style.margin=0;[rn,rp,dl].forEach(b=>b.style.cssText='padding:3px 10px;font-size:13px');
+rp.title='PDF ersetzen';rp.setAttribute('aria-label','PDF ersetzen: '+s.name);rp.onclick=()=>{const pick=el('input');pick.type='file';pick.accept='.pdf,application/pdf';pick.onchange=()=>{const f=pick.files[0];if(f)replaceScriptPdf(s,f)};pick.click()};
 rn.title='Umbenennen';dl.title='Löschen';rn.setAttribute('aria-label','Skript umbenennen: '+s.name);dl.setAttribute('aria-label','Skript löschen: '+s.name);rn.onclick=async()=>{const v=await rbPrompt('Name des Skripts',s.name,'Umbenennen');if(v&&v.trim()&&S.scripts.includes(s)){s.name=v.trim();save();rg()}};
 dl.onclick=async()=>{if(dataBusy||scriptBusy||broken!==null)return;if(!await rbConfirm('Skript „'+s.name+'“ löschen?','Löschen')||dataBusy||scriptBusy)return;scriptBusy=true;try{const before=JSON.stringify(S),next={...S,scripts:S.scripts.filter(z=>z!==s)};await store(next,()=>{if(JSON.stringify(S)!==before)throw Error('Lokaler Stand inzwischen geändert.')});S=next;fsave();draw();await flushInk(s.id).catch(e=>{console.error('Rubrum: Anmerkungen nicht gespeichert',e);toast('Anmerkungen konnten nicht gespeichert werden. Bitte einen Vollexport erstellen.')});await dbRun(dbName,'f','readwrite',st=>deleteScriptRecords(st,s.id));inkPending.delete(s.id);thumbnails.delete(s.id)}catch(e){toast('Skript konnte nicht vollständig gelöscht werden.')}finally{scriptBusy=false}};
-ar.append(rn,dl);c.append(im,t,el('div','mut',s.pages+' S. · '+fmtB(s.size)+((s.bm||[]).length?' · ★ '+s.bm.length:'')),bar((s.last||1)/s.pages*100),el('div','mut',s.opened?'Seite '+s.last+' von '+s.pages:'Noch nicht geöffnet'),sl,ar);return c}
+ar.append(rn,rp,dl);c.append(im,t,el('div','mut',s.pages+' S. · '+fmtB(s.size)+((s.bm||[]).length?' · ★ '+s.bm.length:'')),bar((s.last||1)/s.pages*100),el('div','mut',s.opened?'Seite '+s.last+' von '+s.pages:'Noch nicht geöffnet'),sl,ar);return c}
 function rg(){chips.replaceChildren();gw.replaceChildren();
 [['','Alle',all.length],...S.fach.map(f=>[f.id,f.name,all.filter(x=>x.f===f.id).length]).filter(c=>c[2]),['-','Ohne Fach',all.filter(nof).length]].filter(c=>c[2]||c[0]==='').forEach(([v,n,k])=>{const b=el('button',skf===v?'on':null,n+' · '+k);b.style.cssText='border-radius:99px;padding:5px 12px;font-size:13px';b.setAttribute('aria-pressed',String(skf===v));b.onclick=()=>{skf=v;rg();chips.querySelector('[aria-pressed=true]')?.focus({preventScroll:true})};chips.append(b)});
 if(!all.length){const e=el('div','para');e.style.textAlign='center';e.append(el('b',null,'Noch keine Skripte'),el('div','mut','Lade Vorlesungsskripte als PDF hoch, ordne sie deinen Fächern zu und lies sie hier mit Lesezeichen und Volltextsuche.'));const eb=el('button','p','＋ Skripte hochladen');eb.style.marginTop='12px';eb.onclick=()=>inp.click();e.append(eb);gw.append(e);return}
@@ -4197,6 +4265,7 @@ if(!current()){await pdf.destroy();return}
 const previousLayout=readerLayout?.();
 closeReader?.(false);readerStatus.textContent='';
 const ov=el('div'),bar0=el('div','svb'),body=el('div','svc'),N=pdf.numPages;
+if((s.pages&&N!==s.pages)||(s.size&&rec.blob.size!==s.size))setTimeout(()=>toast('Achtung: Die gespeicherte PDF passt nicht zu „'+s.name+'“ ('+N+' statt '+s.pages+' Seiten). In der Skriptliste über „PDF ersetzen“ die richtige Datei wählen – Anmerkungen bleiben erhalten.'),400);
 ov.id='sv';ov.setAttribute('role','dialog');ov.setAttribute('aria-modal','true');ov.setAttribute('aria-labelledby','sv-title');
 body.tabIndex=0;body.setAttribute('role','region');body.setAttribute('aria-label','PDF-Seiten');
 const wide=matchMedia('(min-width: 48rem)');

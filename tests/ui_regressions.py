@@ -14,6 +14,8 @@
 11. Bereichswechsel: kein erzwungenes Layout aus der Glas-Optik, kein Formatierer pro Agenda-Eintrag.
 12–16. UX-Runde: Navigation/Suche, Lernplan-Checkliste und Lernen-Abschnitte, App-Dialoge mit Rückgängig,
     Tippziele ≥ 44 pt und Dateiknopf, Tastenkürzel.
+17. Mehrere PDFs gleichzeitig: jede behält ihre eigene Datei; Prüfen und Ersetzen; Speicherfehler wird erkannt.
+18. Vollexport mit falschen PDF-Längen (iOS) lässt sich trotzdem einspielen.
 
 Run with Python, Playwright and a local Chromium (env CHROMIUM).
 """
@@ -318,6 +320,78 @@ def check_ux_shortcuts(browser, url):
     assert sheet == 'Tastenkürzel', f"Übersicht: {sheet}"
 
 
+# ---------------------------------------------------------------- Skript-PDFs: Mehrfach-Upload, Ersetzen, Rettung
+def _pdf(label, pages):
+    import io
+    from reportlab.pdfgen.canvas import Canvas
+    s = io.BytesIO(); c = Canvas(s, pagesize=(595, 842))
+    for i in range(pages): c.setFont('Helvetica', 28); c.drawString(60, 760, f'{label} Seite {i+1}'); c.showPage()
+    c.save(); return s.getvalue()
+
+UPLOAD = """async list => { ini(); const files=list.map(([n,b])=>new File([Uint8Array.from(atob(b),c=>c.charCodeAt(0))],n+'.pdf',{type:'application/pdf'})); await skAdd(files); }"""
+PAGES = """async () => { const out=[]; for(const s of S.scripts){ const r=await scriptRecord(s.id); const t=loadPdf(await r.blob.arrayBuffer()); const p=await t.promise; out.push([s.name,s.pages,p.numPages]); await t.destroy(); } return out; }"""
+
+
+def check_pdf_upload_and_replace(browser, url):
+    import base64
+    b64 = lambda b: base64.b64encode(b).decode()
+    docs = [('Alpha', 2), ('Beta', 3), ('Gamma', 4)]
+    page = browser.new_context(**IPAD).new_page(); page.on('dialog', lambda d: d.accept())
+    page.goto(url); page.wait_for_timeout(800)
+    page.evaluate(UPLOAD, [[n, b64(_pdf(n, k))] for n, k in docs])
+    stored = page.evaluate(PAGES)
+    # iOS-Fehlerbild nachstellen: gespeicherte PDF von „Beta“ zeigt auf „Alpha“
+    page.evaluate("""async()=>{const a=await scriptRecord(S.scripts[0].id),b=S.scripts[1];await dbRun(dbName,'f','readwrite',st=>st.put({blob:a.blob,th:''},b.id))}""")
+    page.evaluate("openView('skr')"); page.wait_for_timeout(300)
+    page.locator('#m button', has_text='PDFs prüfen').click(); page.wait_for_timeout(1200)
+    report = page.evaluate("document.querySelector('dialog.rb-confirm[open] p')?.textContent||''")
+    page.locator('dialog.rb-confirm[open] button.p').click(); page.wait_for_timeout(200)
+    with page.expect_file_chooser() as fc: page.locator('#m button[aria-label="PDF ersetzen: Beta"]').click()
+    tmp = Path(os.environ.get("TMPDIR", "/tmp")) / "Beta.pdf"; tmp.write_bytes(_pdf('Beta', 3)); fc.value.set_files(str(tmp))
+    page.wait_for_timeout(1500)
+    repaired = page.evaluate(PAGES)
+    # Speicherfehler beim Hochladen wird erkannt (gespeicherte Bytes ≠ gelesene Bytes)
+    page.evaluate("""()=>{const orig=restorePdfs;window.restorePdfs=async e=>{e[0][1].blob=new Blob([new Uint8Array(10)]);return orig(e)}}""")
+    page.evaluate(UPLOAD, [['Delta', b64(_pdf('Delta', 1))]])
+    names = page.evaluate("S.scripts.map(s=>s.name).join()")
+    page.context.close()
+    assert stored == [['Alpha', 2, 2], ['Beta', 3, 3], ['Gamma', 4, 4]], f"Mehrfach-Upload: {stored}"
+    assert 'Beta' in report and 'Alpha' not in report, f"PDF-Prüfung: {report[:120]}"
+    assert repaired == [['Alpha', 2, 2], ['Beta', 3, 3], ['Gamma', 4, 4]], f"PDF ersetzen: {repaired}"
+    assert 'Delta' not in names, f"Fehlerhaft gespeicherte PDF wurde übernommen: {names}"
+
+
+def check_broken_rubrum_recovery(browser, url):
+    import base64, json, struct
+    b64 = lambda b: base64.b64encode(b).decode()
+    docs = [('Alpha', 2), ('Beta', 3), ('Gamma', 4)]
+    page = browser.new_context(**IPAD, accept_downloads=True).new_page(); page.on('dialog', lambda d: d.accept())
+    page.goto(url); page.wait_for_timeout(800)
+    page.evaluate(UPLOAD, [[n, b64(_pdf(n, k))] for n, k in docs])
+    raw = bytes(page.evaluate("async()=>{const f=await mkAll();return [...new Uint8Array(await f.arrayBuffer())]}"))
+    page.context.close()
+    n = struct.unpack('>I', raw[8:12])[0]; head, meta, data = raw[:12], raw[12:12 + n], raw[12 + n:]
+    sizes = [p['size'] for p in json.loads(meta)['pdfs']]
+    first = data[:sizes[0]]
+    variants = {
+        'iOS: falsche Bytes': head + meta + first * 3,                    # angegebene Längen ≠ geschriebene Bytes
+        'Längen verschoben': head + meta + data + b'\n',                   # zusätzliche Bytes am Ende
+    }
+    tmp = Path(os.environ.get("TMPDIR", "/tmp")); results = {}
+    for name, blob in variants.items():
+        f = tmp / f"defekt-{len(results)}.rubrum"; f.write_bytes(blob)
+        page = browser.new_context(**IPAD).new_page(); page.on('dialog', lambda d: d.accept()); page.goto(url); page.wait_for_timeout(800)
+        page.evaluate("modal('restore')"); page.set_input_files('#xf', str(f)); page.locator('#xi').click()
+        try: page.locator('dialog.rb-confirm[open] button.p').click(timeout=8000)
+        except Exception: pass
+        page.wait_for_timeout(2500)
+        results[name] = [page.evaluate("S.scripts.length"), page.evaluate(PAGES) if page.evaluate("S.scripts.length") else [], page.evaluate("document.querySelector('#me')?.textContent||''")]
+        page.context.close()
+    a, b = results['iOS: falsche Bytes'], results['Längen verschoben']
+    assert a[0] == 3 and [x[2] for x in a[1]] == [2, 2, 2], f"Rettung iOS-Backup: {a}"
+    assert b[0] == 3 and [x[2] for x in b[1]] == [2, 3, 4], f"Rettung verschobene Längen: {b}"
+
+
 if __name__ == "__main__":
     root = Path(__file__).resolve().parents[1]
     handler = partial(SimpleHTTPRequestHandler, directory=root)
@@ -342,7 +416,9 @@ if __name__ == "__main__":
                              ("UX: Lernplan-Start und Lernen-Abschnitte", check_ux_plan_and_learn),
                              ("UX: App-Dialoge und Rückgängig", check_ux_dialogs_undo),
                              ("UX: Tippziele und Dateiknopf", check_ux_targets_and_file),
-                             ("UX: Tastenkürzel", check_ux_shortcuts)):
+                             ("UX: Tastenkürzel", check_ux_shortcuts),
+                             ("Mehrere PDFs: Upload, Prüfen, Ersetzen", check_pdf_upload_and_replace),
+                             ("Vollexport mit falschen PDF-Längen", check_broken_rubrum_recovery)):
                 try: fn(browser, url); results.append(f"OK    {name}")
                 except Exception as e: results.append(f"FEHLER {name}: {str(e).splitlines()[0][:160]}")
             browser.close()
