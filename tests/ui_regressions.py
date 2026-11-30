@@ -379,6 +379,8 @@ def check_broken_rubrum_recovery(browser, url):
     variants = {
         'iOS: falsche Bytes': head + meta + first * 3,                    # angegebene Längen ≠ geschriebene Bytes
         'Längen verschoben': head + meta + data + b'\n',                   # zusätzliche Bytes am Ende
+        # wie das echte Backup vom 27.11.: Skript 1 verwies auf ein älteres .rubrum, das die richtige PDF enthält
+        'altes Backup statt PDF': head + meta + raw + data[sizes[0]:],
     }
     tmp = Path(os.environ.get("TMPDIR", "/tmp")); results = {}
     for name, blob in variants.items():
@@ -393,6 +395,8 @@ def check_broken_rubrum_recovery(browser, url):
     a, b = results['iOS: falsche Bytes'], results['Längen verschoben']
     assert a[0] == 3 and [x[2] for x in a[1]] == [2, 2, 2], f"Rettung iOS-Backup: {a}"
     assert b[0] == 3 and [x[2] for x in b[1]] == [2, 3, 4], f"Rettung verschobene Längen: {b}"
+    c = results['altes Backup statt PDF']
+    assert c[0] == 3 and [x[2] for x in c[1]] == [2, 3, 4], f"Rettung eingebettetes Backup: {c}"
 
 
 def check_pencil_then_finger_scroll(browser, url):

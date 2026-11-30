@@ -3375,7 +3375,12 @@ async function readLegacy(f,progress){
   return o;
 }
 let importNotes=[];
-async function recoverPackedPdfs(f,start,count){
+/* Rettung für Vollexporte, deren PDF-Längen nicht zu den geschriebenen Bytes passen. Auf iOS zeigten gespeicherte
+   Skript-Verweise teils auf andere temporäre Dateien (z. B. ein früher gewähltes .rubrum-Backup); der Export schrieb dann
+   deren Bytes, gab aber die ursprünglichen Längen an. Die echten PDFs stehen meist trotzdem in der Datei.
+   1) Je Skript eine PDF genau der angegebenen Länge suchen (beginnt mit „%PDF-“, endet mit „%%EOF“), zuerst an der
+      erwarteten Stelle, sonst irgendwo in der Datei. 2) Sonst die PDFs über ihre Grenzen in Reihenfolge zuordnen. */
+async function recoverPackedPdfs(f,start,sizes){
   const chunk=4*1024*1024,starts=[];let carry=new Uint8Array(0);
   for(let at=start;at<f.size;at+=chunk){
     const part=new Uint8Array(await fileBytes(f.slice(at,Math.min(f.size,at+chunk)))),buf=new Uint8Array(carry.length+part.length);
@@ -3383,11 +3388,21 @@ async function recoverPackedPdfs(f,start,count){
     for(let i=0;i+5<=buf.length;i++)if(buf[i]===37&&buf[i+1]===80&&buf[i+2]===68&&buf[i+3]===70&&buf[i+4]===45){const p=off+i;if(!starts.length||p>starts.at(-1))starts.push(p)}
     carry=buf.slice(Math.max(0,buf.length-4));
   }
-  if(!starts.length||starts[0]!==start)return null;
+  if(!starts.length)return null;
+  const endsPdf=async(a,b)=>b<=f.size&&/%%EOF[\s\0]*$/.test(new TextDecoder('latin1').decode(await fileBytes(f.slice(Math.max(a,b-64),b))));
+  const exact=[];let prev=start;
+  for(const size of sizes){
+    let hit=null;
+    if(Number.isSafeInteger(size)&&size>0)for(const p of [prev,...starts])if(starts.includes(p)&&await endsPdf(p,p+size)){hit=p;break}
+    if(hit===null){exact.length=0;break}
+    exact.push(f.slice(hit,hit+size,'application/pdf'));prev=hit+size;
+  }
+  if(exact.length===sizes.length)return {parts:exact,exact:true};
+  const count=sizes.length;if(starts[0]!==start)return null;
   let cut=starts;
   if(cut.length>count){cut=[start];for(const p of starts.slice(1)){const tail=new TextDecoder('latin1').decode(await fileBytes(f.slice(Math.max(start,p-64),p)));if(/%%EOF[\s\0]*$/.test(tail))cut.push(p)}}
   if(cut.length!==count)return null;
-  return cut.map((p,i)=>f.slice(p,i+1<cut.length?cut[i+1]:f.size,'application/pdf'));
+  return {parts:cut.map((p,i)=>f.slice(p,i+1<cut.length?cut[i+1]:f.size,'application/pdf')),exact:false};
 }
 async function readBackup(f,progress){
   const header=await fileBytes(f.slice(0,12));
@@ -3407,10 +3422,10 @@ async function readBackup(f,progress){
   if(!problem){state._pdfs=sized;return state}
   // Rettung: Die PDFs liegen hintereinander in der Datei. Angegebene Längen passen nicht (Vollexporte von iOS mit
   // falschen Dateiverweisen), also Grenzen über „%PDF-“ (hinter „%%EOF“) bestimmen und in Reihenfolge zuordnen.
-  const parts=pdfs.length?await recoverPackedPdfs(f,12+n,pdfs.length):null;
-  if(!parts)throw Error(problem);
-  state._pdfs=pdfs.map((r,i)=>({...r,size:parts[i].size,data:parts[i],recovered:true}));
-  importNotes.push('Die PDF-Längen im Backup waren fehlerhaft; '+parts.length+' PDF'+(parts.length>1?'s wurden':' wurde')+' anhand der Dateigrenzen zugeordnet. Bitte unter Skripte „PDFs prüfen“.');
+  const found=pdfs.length?await recoverPackedPdfs(f,12+n,pdfs.map(r=>r.size)):null;
+  if(!found)throw Error(problem);
+  const parts=found.parts;state._pdfs=pdfs.map((r,i)=>({...r,size:parts[i].size,data:parts[i],recovered:true}));
+  importNotes.push(found.exact?'Das Backup war fehlerhaft geschrieben; alle '+parts.length+' PDFs wurden anhand ihrer Größe wiedergefunden.':'Die PDF-Längen im Backup waren fehlerhaft; '+parts.length+' PDF'+(parts.length>1?'s wurden':' wurde')+' anhand der Dateigrenzen zugeordnet. Bitte unter Skripte „PDFs prüfen“.');
   return state;
 }
 $('#xa').onclick=async()=>{if(dataBusy||scriptBusy)return;setDataBusy(true);$('#me').textContent='Vollexport wird erstellt …';try{const f=await mkAll();download(f,f.name);$('#me').textContent='Vollexport mit Skript-PDFs erstellt.'}catch(e){$('#me').textContent='Vollexport fehlgeschlagen: '+e.message}finally{setDataBusy(false)}};
