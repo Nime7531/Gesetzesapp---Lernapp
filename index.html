@@ -1957,6 +1957,33 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
   #app, header, #hb, #st, #md, #ts, body > dialog { touch-action:pan-x pan-y }
   /* iOS zoomt beim Antippen eines Eingabefelds mit Schrift unter 16 px hinein und bleibt vergrößert */
   @media (pointer:coarse) { :is(#app, header, #st, #md, body > dialog) :is(input:not([type=checkbox]):not([type=radio]):not([type=range]), select, textarea) { font-size:max(16px,1em) } }
+  /* Komfort-Runde: Backup-Stand, Hinweispunkt, Gegenüberstellung beim Ersetzen, Speicherbelegung */
+  #gear[data-backup=due]::after { content:"";display:block;position:absolute;top:3px;right:3px;width:8px;height:8px;border-radius:50%;background:#ff9f0a;border:2px solid var(--bg);box-sizing:content-box }
+  #md .rb-backup-age { flex-basis:100%;margin:0 0 4px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px }
+  #md .rb-backup-age button { min-height:44px }
+  #md .rb-storage-use { display:block;margin:4px 0 8px }
+  dialog.rb-replace { max-width:min(480px,calc(100vw - 32px)) }
+  dialog.rb-replace .rb-compare { width:100%;border-collapse:collapse;margin:0 0 18px;font-variant-numeric:tabular-nums }
+  dialog.rb-replace .rb-compare caption { text-align:start;font-weight:600;padding-bottom:6px;overflow-wrap:anywhere }
+  dialog.rb-replace .rb-compare :is(th,td) { padding:6px 8px;border-bottom:1px solid var(--bd);text-align:end }
+  dialog.rb-replace .rb-compare th:first-child { text-align:start;font-weight:500 }
+  dialog.rb-replace .rb-compare td.less { font-weight:700 }
+  dialog.rb-replace .rb-safe { background:var(--rb-action);color:var(--rb-on-action);border-color:transparent;font-weight:600 }
+  /* Komfort-Runde: Zuletzt geöffnet, Timer-Hinweis, fällige Karten, Suchgruppen */
+  .rb-recent-pop { position:fixed;z-index:60;inline-size:min(360px,calc(100vw - 24px));max-block-size:min(60dvh,420px);overflow:auto;padding:10px;box-sizing:border-box;
+    background-color:var(--card);color:var(--fg);border:1px solid var(--rb-glass-line,var(--bd));border-radius:18px;box-shadow:inset 0 1px var(--glass-rim,transparent),0 16px 40px var(--glass-shadow,#0003) }
+  .rb-recent-list h3 { margin:2px 6px 6px;font-size:13px;font-weight:600;color:color-mix(in srgb,var(--fg) 75%,transparent) }
+  .rb-recent-list .rb-recent-item { box-sizing:border-box;margin:0 0 4px;display:flex;flex-direction:column;align-items:flex-start;gap:1px;inline-size:100%;min-block-size:44px;padding:6px 10px;text-align:start;border-radius:12px }
+  .rb-recent-list .rb-recent-item small { font-size:12px;color:color-mix(in srgb,var(--fg) 70%,transparent) }
+  #m .recent-work :is(a,button) { min-block-size:44px }
+  dialog.rb-timer-notice p strong { font-size:17px }
+  :is(#vl,#mobile-learn)[data-due] { position:relative }
+  #vl[data-due]::after { content:attr(data-due);position:absolute;inset-block-start:-6px;inset-inline-end:-14px;min-inline-size:18px;block-size:18px;padding:0 5px;box-sizing:border-box;
+    border-radius:9px;background:var(--rb-action);color:var(--rb-on-action);font-size:11px;font-weight:700;line-height:18px;text-align:center;pointer-events:none }
+  #mobile-learn[data-due]::after { content:attr(data-due);position:absolute;inset-block-start:2px;inset-inline-start:calc(50% + 8px);min-inline-size:18px;block-size:18px;padding:0 5px;box-sizing:border-box;
+    border-radius:9px;background:var(--rb-action);color:var(--rb-on-action);font-size:11px;font-weight:700;line-height:18px;text-align:center;pointer-events:none }
+  .rb-search-group button { text-align:start }
+  .rb-search-group .rb-search-more { font-weight:600 }
 </style>
 </head><body>
 <header>
@@ -2783,6 +2810,18 @@ let readerId=null,restoringReader=false;
 function savedReadingView(key=readSessionKey){
   try{return JSON.parse(localStorage.getItem(key))}catch{return null}
 }
+/* Komfort-Runde: „Zuletzt geöffnet“ – Normen und Skriptseiten, nur in localStorage (UI-Zustand). Gelöschte
+   Gesetze, Normen oder Skripte fallen beim Anzeigen still heraus. */
+const recentKey='rubrum.recent';
+function recentRaw(){try{const a=JSON.parse(localStorage.getItem(recentKey)||'[]');return Array.isArray(a)?a:[]}catch{return []}}
+function rememberRecent(e){try{const same=x=>x&&x.t===e.t&&(e.t==='n'?x.law===e.law&&x.key===e.key:x.id===e.id);
+  const a=recentRaw();if(same(a[0])&&(e.t==='n'||a[0].page===e.page))return;localStorage.setItem(recentKey,JSON.stringify([e,...a.filter(x=>!same(x))].slice(0,12)))}catch{}}
+function recentItems(max=6){const out=[];for(const x of recentRaw()){
+  if(x?.t==='n'){const f=inkNorm({law:x.law,key:x.key});if(f)out.push({t:'n',law:x.law,key:x.key,label:f.l.name+' · '+f.p.key,sub:'Norm'})}
+  else if(x?.t==='s'){const sc=S.scripts.find(z=>z.id===x.id),page=Math.min(Math.max(1,+x.page||1),sc?.pages||1);if(sc)out.push({t:'s',id:x.id,page,label:sc.name+' · Seite '+page,sub:'Skript'})}
+  if(out.length>=max)break}return out}
+function openRecent(x){if(x.t==='n')go(x.law,x.key);else openScriptPage(x.id,x.page)}
+function recentButton(x,after){const b=inkButton('',()=>{after?.();openRecent(x)});b.classList.add('rb-recent-item');b.append(el('strong',null,x.label),el('small',null,x.sub));return b}
 function loadPdf(data){
   if(!pdfjsLib.GlobalWorkerOptions.workerSrc)pdfjsLib.GlobalWorkerOptions.workerSrc=URL.createObjectURL(new Blob([$('#pdfw').textContent],{type:'text/javascript'}));
   return pdfjsLib.getDocument({data,isEvalSupported:false});
@@ -2996,7 +3035,12 @@ function rbHome(m){ini();const fresh=!(S.fach.length||S.laws.length||S.scripts.l
  if(!fresh){
    const last=savedReadingView(normSessionKey),found=last&&inkNorm(last);
    const script=[...S.scripts].filter(s=>s.opened).sort((a,b)=>b.opened-a.opened)[0];
-   if(found||script){
+   const recent=recentItems(3);
+   if(recent.length){
+     const section=el('section','para recent-work');section.append(el('h2',null,'Weiterlesen'));
+     for(const x of recent)section.append(x.t==='n'?navigateLink(el('a',null,x.label),normHref(x.law,x.key),()=>go(x.law,x.key)):inkButton(x.label,()=>openRecent(x)));
+     home.append(section);
+   }else if(found||script){
      const section=el('section','para recent-work');section.append(el('h2',null,'Weiterlesen'));
      if(found)section.append(navigateLink(el('a',null,found.l.name+' · '+found.p.key),normHref(found.l.id,found.p.key),()=>go(found.l.id,found.p.key)));
      if(script)section.append(inkButton(script.name+' · Seite '+(script.last||1),()=>openScriptPage(script.id,script.last||1)));
@@ -3127,7 +3171,7 @@ if(view==='sum'){
 m.append(d);return}
 if(view==='read'){const l=law();if(!l)return;
 const f=lawMatches(l,q),ps=l.paras,idx=Math.max(0,ps.findIndex(p=>p.key===normFocus));
-if(ps[idx])try{localStorage.setItem(normSessionKey,JSON.stringify({law:l.id,key:ps[idx].key}))}catch{}
+if(ps[idx]){try{localStorage.setItem(normSessionKey,JSON.stringify({law:l.id,key:ps[idx].key}))}catch{}rememberRecent({t:'n',law:l.id,key:ps[idx].key})}
 const bar=el('div','norm-nav noprint'),btn=(label,cb)=>{const b=el('button',null,label);b.onclick=cb;return b};
 const searchAll=btn('Gesetze durchsuchen',()=>inkLawPicker(null,ref=>requestAnimationFrame(()=>go(ref.law,ref.key)),document.body,'Suche nach einer Norm oder einem Begriff in deinen Gesetzen.','open'));
 searchAll.className='compact-law-search';
@@ -3144,7 +3188,7 @@ if(q){
   const results=el('div','para norm-results');results.append(el('b',null,f.length+' Treffer · alle Gesetze'),btn('Suche beenden',()=>{q='';$('#q').value='';draw();focusArea()}));
   for(const {l:L,p} of f.slice(lawResults,lawResults+30))results.append(btn(L.name+' · '+p.text.split('\n')[0].slice(0,160),()=>go(L.id,p.key)));
   if(lawResults>0)results.append(btn('‹ Treffer zurück',()=>{lawResults-=30;draw()}));
-  if(f.length>lawResults+30)results.append(btn('Weitere Treffer ›',()=>{lawResults+=30;draw()}));m.append(results);
+  if(f.length>lawResults+30)results.append(btn('Weitere Treffer ›',()=>{lawResults+=30;draw()}));m.append(results,...extraSearchGroups(q,null,draw));
 }else if(lawListStart===null){
   m.append(tocEl(l));if(ps[idx])m.append(paraEl(l,ps[idx]));
 }else{
@@ -3428,7 +3472,49 @@ async function readBackup(f,progress){
   importNotes.push(found.exact?'Das Backup war fehlerhaft geschrieben; alle '+parts.length+' PDFs wurden anhand ihrer Größe wiedergefunden.':'Die PDF-Längen im Backup waren fehlerhaft; '+parts.length+' PDF'+(parts.length>1?'s wurden':' wurde')+' anhand der Dateigrenzen zugeordnet. Bitte unter Skripte „PDFs prüfen“.');
   return state;
 }
-$('#xa').onclick=async()=>{if(dataBusy||scriptBusy)return;setDataBusy(true);$('#me').textContent='Vollexport wird erstellt …';try{const f=await mkAll();download(f,f.name);$('#me').textContent='Vollexport mit Skript-PDFs erstellt.'}catch(e){$('#me').textContent='Vollexport fehlgeschlagen: '+e.message}finally{setDataBusy(false)}};
+/* Komfort-Runde: Der fertige Vollexport wird vor dem Download mit dem eigenen Importpfad probegelesen (nur lesen).
+   Geprüft: Anzahl der PDFs, „%PDF-“ am Anfang, „%%EOF“ am Ende, Längen ohne Rettung. Zeitpunkt des letzten geprüften
+   Exports liegt nur in localStorage (UI-Zustand), nie im Datenstand oder im Backup. */
+const backupKey='rubrum.lastFullExport',backupMuteKey='rubrum.backupReminder';
+async function verifyFullExport(f){
+  const saved=importNotes;importNotes=[];
+  try{
+    const o=await readBackup(f),pdfs=o._pdfs||[],names=new Map((o.scripts||[]).map(x=>[x.id,x.name])),bad=[];
+    if(importNotes.length)bad.push('PDF-Längen passen nicht');
+    if(pdfs.length!==(o.scripts||[]).length)bad.push(pdfs.length+' PDFs für '+(o.scripts||[]).length+' Skripte');
+    for(const r of pdfs){
+      const b=r.data,head=new TextDecoder('latin1').decode(await fileBytes(b.slice(0,5))),tail=new TextDecoder('latin1').decode(await fileBytes(b.slice(Math.max(0,b.size-1024))));
+      if(head!=='%PDF-'||!/%%EOF[\s\0]*$/.test(tail)||b.size!==r.size)bad.push('„'+(names.get(r.id)||r.id)+'“ unvollständig');
+    }
+    return {ok:!bad.length,bad,laws:(o.laws||[]).length,scripts:(o.scripts||[]).length,pdfs:pdfs.length};
+  }catch(e){return {ok:false,bad:[e?.message||'nicht lesbar']}}
+  finally{importNotes=saved}
+}
+async function fullExport(){
+  const f=await mkAll(),check=await verifyFullExport(f);download(f,f.name);
+  if(check.ok){try{localStorage.setItem(backupKey,String(Date.now()))}catch{}}
+  backupState();
+  return check.ok?'Vollexport geprüft · '+check.laws+' Gesetz'+(check.laws===1?'':'e')+' · '+check.scripts+' Skript'+(check.scripts===1?'':'e')+' · '+check.pdfs+' PDF'+(check.pdfs===1?'':'s')+'.':
+    'Vollexport erstellt, aber die Prüfung fand Fehler: '+check.bad.slice(0,3).join(', ')+'. Bitte unter Skripte „PDFs prüfen“ und danach erneut exportieren.';
+}
+/* „Letzter Vollexport“ und Hinweispunkt am Einstellungs-Symbol (nach 7 Tagen oder neuem Skript seit dem Export). */
+function backupState(){
+  let last=0,mute=false;try{last=+localStorage.getItem(backupKey)||0;mute=localStorage.getItem(backupMuteKey)==='off'}catch{}
+  const days=last?Math.floor((Date.now()-last)/864e5):-1,newer=S.scripts.some(x=>(x.added||0)>last);
+  const due=!mute&&(S.laws.length||S.scripts.length)>0&&(!last||days>7||newer);
+  const gear=$('#gear');if(gear){if(due)gear.dataset.backup='due';else delete gear.dataset.backup;gear.setAttribute('aria-label',due?'Einstellungen · Backup empfohlen':'Einstellungen')}
+  const box=$('#rb-backup-age');
+  if(box){
+    const t=box.querySelector('span'),b=box.querySelector('button');
+    t.textContent='Letzter Vollexport: '+(!last?'noch nie':days<1?'heute':days===1?'gestern':'vor '+days+' Tagen')+(newer&&last?' · seitdem neue Skripte':'');
+    b.textContent=mute?'Wieder erinnern':'Nicht mehr erinnern';b.setAttribute('aria-pressed',String(mute));
+  }
+  return due;
+}
+{const box=el('p','mut rb-backup-age'),t=el('span'),b=el('button','rb-backup-mute');box.id='rb-backup-age';b.type='button';box.append(t,' ',b);
+ b.onclick=()=>{let mute=false;try{mute=localStorage.getItem(backupMuteKey)==='off';localStorage.setItem(backupMuteKey,mute?'on':'off')}catch{}backupState()};
+ $('#mb').prepend(box)}
+$('#xa').onclick=async()=>{if(dataBusy||scriptBusy)return;setDataBusy(true);$('#me').textContent='Vollexport wird erstellt …';try{$('#me').textContent=await fullExport()}catch(e){$('#me').textContent='Vollexport fehlgeschlagen: '+e.message}finally{setDataBusy(false)}};
 $('#xs').onclick=async()=>{try{await navigator.share({files:[mkFile()],title:'Gesetze-Export'})}catch(e){if(e.name!=='AbortError')$('#me').textContent='Teilen nicht verfügbar. Bitte JSON herunterladen.'}};
 try{if(navigator.canShare&&navigator.maxTouchPoints>1&&navigator.canShare({files:[new File(['x'],'x.json',{type:'application/json'})]}))$('#xs').style.display=''}catch(e){}
 $('#xf').onchange=()=>{$('#xi').disabled=!$('#xf').files.length;$('#me').textContent=$('#xf').files[0]?.name||''};
@@ -3509,8 +3595,10 @@ const current=new Map(S.laws.map(l=>[l.id,l]));const overlap=o.laws.filter(l=>cu
 if(!await rbConfirm('Nur Gesetze und ihre Markierungen übernehmen?'+(overlap?' '+overlap+' bestehende Gesetz(e) samt Markierungen werden ersetzt.':'')+' Kalender, Lernplan und Skripte werden dabei nicht übernommen.')){$('#me').textContent='Import abgebrochen.';return}
 for(const l of o.laws)current.set(l.id,l);const next={...S,laws:[...current.values()],marks:{...S.marks}};for(const l of o.laws)next.marks[l.id]=o.marks[l.id]||{};
 if(o.cn)next.cn=o.cn;await store(next,guard);S=next;
-}else{if(!await rbConfirm('Aktuellen App-Datenstand ersetzen? Vorher bei Bedarf einen Vollexport erstellen.','Ersetzen')){$('#me').textContent='Import abgebrochen.';return}if(!await replaceData(o,guard)){$('#me').textContent='Import abgebrochen.';return}}
-$('#xf').value='';resetAfterImport();fsave();setDataBusy(false);closeDialog('#md');toast((merge?'Gesetze importiert.':'Datenstand wiederhergestellt.')+(importNotes.length&&!merge?' '+importNotes.join(' '):''));
+}else{const choice=await rbReplaceChoice(f,o);if(!choice){$('#me').textContent='Import abgebrochen.';return}
+if(choice==='safe'){$('#me').textContent='Vollexport wird erstellt …';const before=+(localStorage.getItem(backupKey)||0),msg=await fullExport();if((+(localStorage.getItem(backupKey)||0))===before){$('#me').textContent=msg+' Import abgebrochen, damit nichts verloren geht.';return}guard()}
+if(!await replaceData(o,guard)){$('#me').textContent='Import abgebrochen.';return}}
+$('#xf').value='';resetAfterImport();fsave();backupState();setDataBusy(false);closeDialog('#md');toast((merge?'Gesetze importiert.':'Datenstand wiederhergestellt.')+(importNotes.length&&!merge?' '+importNotes.join(' '):''));
 }catch(x){$('#me').textContent='Import nicht durchgeführt: '+(x?.message||'Unbekannter Fehler')}finally{setDataBusy(false)}};
 function resetAfterImport(){
 const ref=linkedNorm();missingFundstelle=requestedFundstelle()&&!ref;normFocus=ref?.key||null;
@@ -3522,11 +3610,16 @@ CN.forEach((n,c)=>{const r=el('label','category-label'),d=el('span'),i=el('input
 d.style.cssText='width:14px;height:14px;border-radius:50%;flex:none;background:var(--h'+c+')';i.value=(S.cn&&S.cn[c])||'';i.placeholder=n;i.style.cssText='width:100%;min-width:0;padding:2px 6px;font-size:13px';
 i.oninput=()=>{S.cn=S.cn||[];S.cn[c]=i.value;deferSave(500,hbBuild)};r.append(d,el('span',null,n),i);lg.append(r)});s.append(lg)}
 
+/* Speicherbelegung neben „Lokalen Speicher schützen“; einmalige stumme Anfrage nach dauerhaftem Speicher beim ersten Skript. */
+async function storageUse(){const box=$('#rb-storage-use');if(!box)return;try{const e=await navigator.storage?.estimate?.();if(!e||!Number.isFinite(e.usage)){box.textContent='';return}
+const u=e.usage,txt=u>=1e9?(u/1e9).toLocaleString('de-DE',{maximumFractionDigits:1})+' GB':Math.max(1,Math.round(u/1e6))+' MB';
+const kept=await navigator.storage.persisted?.();box.textContent=txt+' belegt'+(kept?' · dauerhaft geschützt':'')}catch{box.textContent=''}}
+async function askPersistOnce(){try{if(localStorage.getItem('rubrum.persistAsked'))return;const granted=await navigator.storage?.persist?.();localStorage.setItem('rubrum.persistAsked',granted?'granted':'denied')}catch{}}
 function modal(m){if(dataBusy)return;mode=m;pendLaw=null;lawReadToken++;$('#mn').value='';$('#mo').disabled=false;openDialog('#md');$('#me').textContent=m==='add'?'Empfohlen: XML-Datei (oder die ZIP davon) von gesetze-im-internet.de – so werden Paragrafen, Absätze und Gliederung sicher erkannt.':'';
 const add=m==='add';$('#xf').value='';$('#xi').disabled=true;$('#xm').checked=false;$('#mn').style.display=add?'block':'none';$('#mf').style.display=add?'block':'none';$('#mf').value='';
 $('#rubrum-network').hidden=add;$('#mt').textContent=add?'Gesetz hinzufügen':'Datensicherung';$('#mb').style.display=add?'none':'flex';
 $('#mx').value='';$('#mx').style.display=add?'block':'none';$('#mo').style.display=add?'':'none';$('#mx').placeholder='Gesetzestext hier einfügen …';
-$('#mo').textContent=add?'Hinzufügen':'Einspielen'}
+$('#mo').textContent=add?'Hinzufügen':'Einspielen';if(!add){backupState();storageUse()}}
 $('#bk').onclick=()=>modal('bk');
 $('#restore-backup').onclick=()=>modal('restore');
 $('#mc').onclick=()=>closeDialog('#md');
@@ -3546,6 +3639,12 @@ let c=l.paras.filter(p=>isM(mk[p.key]));const now=Date.now();
 const due=m=>Number.isFinite(m.due)?m.due<=now:true;
 if(!all)c=c.filter(p=>due(mk[p.key]));
 deck=c.map(p=>{const m=mk[p.key];return [(Number.isFinite(m.due)?m.due:0)+(m.st||0)*864e5+Math.random()*36e5,p]}).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);di=0;shown=false}
+const paraKeySets=new WeakMap();
+function paraKeys(l){let k=paraKeySets.get(l.paras);if(!k){k=new Set(l.paras.map(p=>p.key));paraKeySets.set(l.paras,k)}return k}
+function dueCardCount(){const now=Date.now();let n=0;
+  for(const l of S.laws){const mk=S.marks[l.id];if(!mk)continue;let keys=null;
+    for(const [key,m] of Object.entries(mk))if(isM(m)&&(Number.isFinite(m.due)?m.due<=now:true)&&(keys??=paraKeys(l)).has(key))n++}
+  return n}
 /* Leitner-ähnlich: Nochmal = heute erneut, Unsicher = morgen, Sitzt = Abstand wächst (1 → 2 → 4 → 9 → 20 → 44 … Tage, max. 180) */
 function cardSchedule(m,v){const day0=new Date();day0.setHours(4,0,0,0);
  const dueIn=days=>{const day=new Date(day0);day.setDate(day.getDate()+days);return +day};
@@ -3590,9 +3689,9 @@ function deferSave(ms,after){
   clearTimeout(tt2);
   tt2=setTimeout(()=>{tt2=null;save();after?.()},ms);
 }
-function toast(msg,undo){const t=$('#ts'),inline=view==='read'&&!$('#sv')&&$('#md').style.display!=='flex'&&$('#st').style.display!=='flex'&&$('#m .law-notice');
+function toast(msg,undo,ms){const t=$('#ts'),inline=view==='read'&&!$('#sv')&&$('#md').style.display!=='flex'&&$('#st').style.display!=='flex'&&$('#m .law-notice');
 if(inline)inline.append(t);else if(t.parentNode!==document.body)document.body.append(t);
-t.replaceChildren(msg+' ');if(undo){const b=el('button',null,'Rückgängig');b.onclick=()=>{undo();t.style.display='none'};t.append(b)}t.style.display='block';clearTimeout(tt);tt=setTimeout(()=>{t.style.display='none'},7000)}
+t.replaceChildren(msg+' ');if(undo){const b=el('button',null,'Rückgängig');b.onclick=()=>{undo();t.style.display='none'};t.append(b)}t.style.display='block';clearTimeout(tt);tt=setTimeout(()=>{t.style.display='none'},ms||7000)}
 function side(){const s=$('#sb');s.replaceChildren();s.append(el('div','sbh','Gesetze'));const a=el('button','add','＋ Gesetz hinzufügen');a.onclick=()=>modal('add');s.append(a);
 S.laws.forEach(l=>{const mk=S.marks[l.id]||{},n=Object.values(mk).filter(isM).length;
 const b=el('button','li'+(l.id===cur?' on':''));b.append(el('span',null,l.name),el('small',null,n?n+' ★':l.paras.length+' §'));
@@ -4121,6 +4220,32 @@ async function occupiedScriptId(id){
   const keys=await Promise.all([id,inkKey(id),thumbKey(id)].map(sdbKey));
   return keys.some(k=>k!==undefined);
 }
+/* Komfort-Runde: Rückgängig nach dem Löschen eines Skripts. Der Eintrag verschwindet sofort aus S.scripts; PDF,
+   Anmerkungen und Vorschaubild bleiben 8 s im Speicher und werden danach gelöscht (auch bei pagehide). Vorgemerkte
+   IDs stehen in localStorage, damit ein Neuladen innerhalb der 8 s beim nächsten Start aufgeräumt wird. */
+const scriptDeleteKey='rubrum.pendingScriptDelete',scriptDeleteTimers=new Map();
+function pendingScriptDeletes(){try{const a=JSON.parse(localStorage.getItem(scriptDeleteKey)||'[]');return Array.isArray(a)?a.filter(x=>typeof x==='string'):[]}catch{return []}}
+function setPendingScriptDeletes(a){try{if(a.length)localStorage.setItem(scriptDeleteKey,JSON.stringify(a));else localStorage.removeItem(scriptDeleteKey)}catch{}}
+async function finishScriptDelete(id){
+  clearTimeout(scriptDeleteTimers.get(id));scriptDeleteTimers.delete(id);
+  if(!S.scripts.some(x=>x.id===id)){try{await dbRun(dbName,'f','readwrite',st=>deleteScriptRecords(st,id));thumbnails.delete(id)}catch(e){return}}
+  setPendingScriptDeletes(pendingScriptDeletes().filter(x=>x!==id));
+}
+function scheduleScriptDelete(s,at,undoable=true){
+  setPendingScriptDeletes([...pendingScriptDeletes().filter(x=>x!==s.id),s.id]);
+  scriptDeleteTimers.set(s.id,setTimeout(()=>finishScriptDelete(s.id),8000));
+  if(!undoable)return;
+  toast('Skript „'+s.name+'“ gelöscht.',async()=>{
+    if(!scriptDeleteTimers.has(s.id))return;clearTimeout(scriptDeleteTimers.get(s.id));scriptDeleteTimers.delete(s.id);
+    try{
+      if(dataBusy||broken!==null)throw Error('beschäftigt');
+      const before=JSON.stringify(S),list=[...S.scripts];list.splice(Math.min(Math.max(at,0),list.length),0,s);const next={...S,scripts:list};
+      await store(next,()=>{if(JSON.stringify(S)!==before)throw Error('Lokaler Stand inzwischen geändert.')});S=next;fsave();
+      setPendingScriptDeletes(pendingScriptDeletes().filter(x=>x!==s.id));draw();toast('Skript „'+s.name+'“ wiederhergestellt.');
+    }catch(e){finishScriptDelete(s.id);toast('Skript konnte nicht wiederhergestellt werden.')}
+  },8000);
+}
+addEventListener('pagehide',()=>{for(const id of [...scriptDeleteTimers.keys()])finishScriptDelete(id)});
 function deleteScriptRecords(st,id){
   st.delete(id);st.delete(inkKey(id));st.delete(thumbKey(id));
 }
@@ -4226,7 +4351,7 @@ catch(e){
   failed.push(f.name+' ('+reason+')');
 }finally{await task?.destroy().catch(()=>{})}}
 if(n||failed.length)reportScriptImport([n?n+' Skript'+(n>1?'e':'')+' hinzugefügt'+(un?' – '+un+' ohne Fach':''):'',failed.length?'Nicht importiert ('+failed.length+'): '+failed.slice(0,2).join(', ')+(failed.length>2?' …':''):''].filter(Boolean).join(' · '));
-if(view==='skr'&&!readerId)draw();
+if(n){askPersistOnce();backupState()}if(view==='skr'&&!readerId)draw();
 }finally{scriptBusy=false}}
 function skrV(m,activeId=null){ini();const all=S.scripts,top=el('div','row'),h=el(activeId?'h2':'h1','area-heading','Skripte');h.style.margin='0';top.style.justifyContent='space-between';
 const inp=el('input');inp.type='file';inp.accept='.pdf,application/pdf';inp.multiple=true;inp.setAttribute('aria-label','Skript-PDFs auswählen');inp.onchange=async()=>{const files=[...inp.files];try{await skAdd(files)}finally{inp.value=''}};
@@ -4253,7 +4378,7 @@ const sl=el('select');sl.setAttribute('aria-label','Fach für '+s.name);[['','Oh
 const rn=el('button',null,'✎'),rp=el('button',null,'⟳'),dl=el('button',null,'🗑'),ar=el('div','row');ar.style.margin=0;[rn,rp,dl].forEach(b=>b.style.cssText='padding:3px 10px;font-size:13px');
 rp.title='PDF ersetzen';rp.setAttribute('aria-label','PDF ersetzen: '+s.name);rp.onclick=()=>{const pick=el('input');pick.type='file';pick.accept='.pdf,application/pdf';pick.onchange=()=>{const f=pick.files[0];if(f)replaceScriptPdf(s,f)};pick.click()};
 rn.title='Umbenennen';dl.title='Löschen';rn.setAttribute('aria-label','Skript umbenennen: '+s.name);dl.setAttribute('aria-label','Skript löschen: '+s.name);rn.onclick=async()=>{const v=await rbPrompt('Name des Skripts',s.name,'Umbenennen');if(v&&v.trim()&&S.scripts.includes(s)){s.name=v.trim();save();rg()}};
-dl.onclick=async()=>{if(dataBusy||scriptBusy||broken!==null)return;if(!await rbConfirm('Skript „'+s.name+'“ löschen?','Löschen')||dataBusy||scriptBusy)return;scriptBusy=true;try{const before=JSON.stringify(S),next={...S,scripts:S.scripts.filter(z=>z!==s)};await store(next,()=>{if(JSON.stringify(S)!==before)throw Error('Lokaler Stand inzwischen geändert.')});S=next;fsave();draw();await flushInk(s.id).catch(e=>{console.error('Rubrum: Anmerkungen nicht gespeichert',e);toast('Anmerkungen konnten nicht gespeichert werden. Bitte einen Vollexport erstellen.')});await dbRun(dbName,'f','readwrite',st=>deleteScriptRecords(st,s.id));inkPending.delete(s.id);thumbnails.delete(s.id)}catch(e){toast('Skript konnte nicht vollständig gelöscht werden.')}finally{scriptBusy=false}};
+dl.onclick=async()=>{if(dataBusy||scriptBusy||broken!==null)return;if(!await rbConfirm('Skript „'+s.name+'“ löschen?','Löschen')||dataBusy||scriptBusy)return;scriptBusy=true;try{const at=S.scripts.indexOf(s),before=JSON.stringify(S),next={...S,scripts:S.scripts.filter(z=>z!==s)};await store(next,()=>{if(JSON.stringify(S)!==before)throw Error('Lokaler Stand inzwischen geändert.')});S=next;fsave();draw();const flushed=await flushInk(s.id).then(()=>true,e=>{console.error('Rubrum: Anmerkungen nicht gespeichert',e);toast('Anmerkungen konnten nicht gespeichert werden. Bitte einen Vollexport erstellen.');return false});inkPending.delete(s.id);scheduleScriptDelete(s,at,flushed)}catch(e){toast('Skript konnte nicht vollständig gelöscht werden.')}finally{scriptBusy=false}};
 ar.append(rn,rp,dl);c.append(im,t,el('div','mut',s.pages+' S. · '+fmtB(s.size)+((s.bm||[]).length?' · ★ '+s.bm.length:'')),bar((s.last||1)/s.pages*100),el('div','mut',s.opened?'Seite '+s.last+' von '+s.pages:'Noch nicht geöffnet'),sl,ar);return c}
 function rg(){chips.replaceChildren();gw.replaceChildren();
 [['','Alle',all.length],...S.fach.map(f=>[f.id,f.name,all.filter(x=>x.f===f.id).length]).filter(c=>c[2]),['-','Ohne Fach',all.filter(nof).length]].filter(c=>c[2]||c[0]==='').forEach(([v,n,k])=>{const b=el('button',skf===v?'on':null,n+' · '+k);b.style.cssText='border-radius:99px;padding:5px 12px;font-size:13px';b.setAttribute('aria-pressed',String(skf===v));b.onclick=()=>{skf=v;rg();chips.querySelector('[aria-pressed=true]')?.focus({preventScroll:true})};chips.append(b)});
@@ -4432,7 +4557,7 @@ async function rn(d){
   }catch{if(d._r===r){un(d);d._r={};d.dataset.renderError='true'}}
 }
 const rememberPage=n=>{
-  cur=n;pin.value=n;star();editor.currentPage(n);
+  cur=n;pin.value=n;star();editor.currentPage(n);rememberRecent({t:'s',id:s.id,page:n});
   if(s.last===n)return;
   s.last=n;s.opened=Date.now();
   deferSave(800);
@@ -4778,6 +4903,32 @@ m.append(c)}
 /* Timer */
 const tmFocus=(T,now)=>Math.max(0,(T.mode==='p'?Math.min(now,T.pe):now)-T.t0);
 const tmWork=T=>T.acc+(T.run&&T.ph==='f'?tmFocus(T,Date.now()):0),tmFmt=ms=>{ms=Math.max(0,Math.round(ms/1000));const h=Math.floor(ms/3600),m=Math.floor(ms%3600/60),s=ms%60;return(h?h+':'+pad(m):m)+':'+pad(s)};
+/* Komfort-Runde: Phasenwechsel des Fokustimers unübersehbar machen – App-Blatt in jedem Bereich, Tab-Titel,
+   auf Wunsch eine Mitteilung (nur nach Zustimmung, nur bei verborgener Seite). Timer-Daten bleiben unverändert. */
+const tmNotifyKey='rubrum.timerNotify';let tmTitle=null;
+function tmNotifyOn(){try{return localStorage.getItem(tmNotifyKey)==='on'&&typeof Notification==='function'&&Notification.permission==='granted'}catch{return false}}
+function rbNotifySwitch(){if(typeof Notification!=='function')return null;
+  const b=el('button','rb-visual-switch rb-notify-switch');b.type='button';
+  const paint=()=>{const on=tmNotifyOn();b.textContent='Mitteilung bei Timer-Ende · '+(on?'an':'aus');b.setAttribute('aria-pressed',String(on))};paint();
+  b.onclick=async()=>{if(tmNotifyOn()){try{localStorage.setItem(tmNotifyKey,'off')}catch{}paint();return}
+    let perm=Notification.permission;if(perm==='default'){try{perm=await Notification.requestPermission()}catch{}}
+    try{localStorage.setItem(tmNotifyKey,perm==='granted'?'on':'off')}catch{}
+    if(perm!=='granted')toast('Mitteilungen sind für Rubrum nicht erlaubt. Auf dem iPad nur in der Home-Bildschirm-App möglich.');paint()};
+  return b}
+function tmPhaseNotice(toBreak){
+  const msg=toBreak?'Fokus beendet':'Pause vorbei',sub=toBreak?'Pomodoro geschafft – die Pause läuft.':'Der nächste Fokus läuft.';
+  beep();if(tmTitle===null)tmTitle=document.title;document.title=(toBreak?'⏱ Pause':'⏱ Weiter lernen')+' – Rubrum';
+  try{if(document.hidden&&tmNotifyOn())new Notification(msg,{body:sub,tag:'rubrum-timer'})}catch{}
+  document.querySelector('dialog.rb-timer-notice')?.remove();
+  if(typeof HTMLDialogElement!=='function')return false;
+  const d=document.createElement('dialog');d.className='rb-confirm rb-timer-notice';d.setAttribute('aria-label',msg);
+  const p=el('p',null,el('strong',null,msg),el('br'),sub),row=el('div','rb-confirm-row'),open=el('button',null,'Timer öffnen'),ok=el('button','p','Weiter');
+  p.id='rb-timer-notice-text';d.setAttribute('aria-describedby',p.id);open.type=ok.type='button';row.append(open,ok);d.append(p,row);document.body.append(d);
+  const opener=document.activeElement;let done=false;
+  const end=()=>{if(done)return;done=true;d.close();d.remove();if(tmTitle!==null){document.title=tmTitle;tmTitle=null}if(opener?.isConnected)opener.focus({preventScroll:true})};
+  ok.onclick=end;open.onclick=()=>{end();$('#timer-nav')?.click()};d.addEventListener('cancel',e=>{e.preventDefault();end()});
+  d.showModal();ok.focus();return true;
+}
 function beep(){try{const c=new AudioContext(),o=c.createOscillator(),g=c.createGain();o.connect(g);g.connect(c.destination);g.gain.value=.08;o.frequency.value=880;o.start();setTimeout(()=>{o.stop();c.close()},350)}catch(e){}}
 function tmStart(o){ini();const P=S.pp;if(S.timer){if(view==='learn'&&!timerPopup.open)toast('Es läuft schon ein Timer – erst buchen oder verwerfen');else openTimerPopup();return}
 S.timer={f:o.f,tid:o.tid||'',block:o.block||'',l:o.l,mode:P.tmode,acc:0,t0:Date.now(),run:true,ph:'f',pe:P.tmode==='p'?Date.now()+P.po.f*MIN:0,rem:0,n:0};save();if(view==='learn'&&!timerPopup.open)tmRefresh();else openTimerPopup()}
@@ -4791,7 +4942,7 @@ if(h>=.02){
  if(t)t.spent=(t.spent||0)+h}if(done&&t)t.done=true;S.timer=null;save();tmRefresh();toast(h>=.02?f1(h*60)+' min gebucht':'Timer beendet')}
 function tmTick(){const T=S.timer,navBtn=$('#timer-nav');const n=Date.now();
  if(!T){if(navBtn){navBtn.classList.remove('is-active');navBtn.title='Timer öffnen';navBtn.setAttribute('aria-label','Timer öffnen');const label=navBtn.querySelector('.timer-label');const ctx=navBtn.querySelector('.timer-context');if(label)label.textContent='Timer';if(!ctx){const span=el('span','timer-context');span.className='timer-context';navBtn.append(span)}navBtn.querySelector('.timer-context').textContent=''}return}
- if(T.run&&T.mode==='p'&&n>=T.pe){if(T.ph==='f'){T.acc+=tmFocus(T,n);T.n++;T.ph='b';T.pe=n+(T.n%4===0?S.pp.po.l:S.pp.po.b)*MIN;toast('Pomodoro geschafft – Pause')}else{T.ph='f';T.pe=n+S.pp.po.f*MIN;toast('Pause vorbei – weiter lernen')}save()}
+ if(T.run&&T.mode==='p'&&n>=T.pe){if(T.ph==='f'){T.acc+=tmFocus(T,n);T.n++;T.ph='b';T.pe=n+(T.n%4===0?S.pp.po.l:S.pp.po.b)*MIN;if(!tmPhaseNotice(true))toast('Pomodoro geschafft – Pause')}else{T.ph='f';T.pe=n+S.pp.po.f*MIN;if(!tmPhaseNotice(false))toast('Pause vorbei – weiter lernen')}save()}
  const txt=(T.mode==='p'?tmFmt(T.run?T.pe-n:T.rem):tmFmt(tmWork(T)))+(T.mode==='p'?(T.ph==='b'?' · Pause':' · Fokus'):'');
  document.querySelectorAll('.tmv').forEach(e=>e.textContent=txt);
   document.querySelectorAll('.timer-work').forEach(e=>e.textContent='Erfasste Fokuszeit '+tmFmt(tmWork(T)));
@@ -4805,6 +4956,22 @@ const dueL=d=>{const now=new Date(),due=Date.parse(d+'T00:00Z');if(!Number.isFin
 const n=(due-Date.UTC(now.getFullYear(),now.getMonth(),now.getDate()))/D1;return n<0?['überfällig','#FF3B30']:n===0?['heute','#FF9500']:n===1?['morgen','#FF9500']:['in '+n+' Tagen','']};
 function rbLearnPref(key){try{return localStorage.getItem('rubrum.learn.'+key)==='1'}catch{return key==='timer'}}
 let rbVisualTimer=rbLearnPref('timer'),rbVisualStats=rbLearnPref('stats');
+/* Komfort-Runde: Kopfzeilen-Suche ergänzt Treffer in Markierungs-Notizen und Skriptnamen (je höchstens 5, „Alle anzeigen“).
+   Die Gesetzessuche selbst bleibt unverändert. */
+let searchMore={};
+function extraSearchGroups(q,after,redraw){
+  const needle=q.trim().toLowerCase(),out=[];if(!needle)return out;
+  const notes=[];for(const L of S.laws){const mk=S.marks[L.id];if(!mk)continue;for(const [k,m] of Object.entries(mk))if(m?.note&&String(m.note).toLowerCase().includes(needle)&&paraKeys(L).has(k))notes.push({L,k,note:String(m.note)})}
+  const scripts=S.scripts.filter(x=>String(x.name).toLowerCase().includes(needle));
+  const group=(title,items,key,render)=>{
+    if(!items.length)return;const box=el('div','para norm-results rb-search-group'),open=searchMore.q===needle&&searchMore[key];
+    box.append(el('b',null,title+' · '+items.length));for(const x of open?items:items.slice(0,5))box.append(render(x));
+    if(items.length>5&&!open){const b=el('button','rb-search-more','Alle anzeigen');b.type='button';b.onclick=()=>{searchMore={...(searchMore.q===needle?searchMore:{}),q:needle,[key]:true};redraw()};box.append(b)}
+    out.push(box)};
+  const pick=(label,fn)=>{const b=el('button',null,label);b.type='button';b.onclick=()=>{after?.();fn()};return b};
+  group('In deinen Notizen',notes,'n',x=>pick(x.L.name+' · '+x.k+' – '+x.note.replace(/\s+/g,' ').slice(0,120),()=>go(x.L.id,x.k)));
+  group('Skripte',scripts,'s',x=>pick(x.name+' · '+x.pages+' S.',()=>openScriptPage(x.id,x.last||1)));
+  return out}
 function rbLearnSwitch(key,current){const b=el('button','rb-visual-switch',key==='timer'?(current?'Timer als Zahl':'Timer als Ring'):(current?'Lernzeit als Zahlen':'Lernzeit als Grafik'));b.type='button';b.dataset.timerAction='visual-'+key;b.setAttribute('aria-label',b.textContent);b.onclick=()=>{if(key==='timer')rbVisualTimer=!rbVisualTimer;else rbVisualStats=!rbVisualStats;try{localStorage.setItem('rubrum.learn.'+key,(key==='timer'?rbVisualTimer:rbVisualStats)?'1':'0')}catch{}if(key==='timer')tmRefresh();else draw()};return b}
 function timerStartRow(){
  const row=el('div','row');let subject=S.fach[0]?.id||'';
@@ -4813,7 +4980,7 @@ function timerStartRow(){
  row.lastElementChild.classList.add('p');return row;
 }
 function buildTimer(){ini();const P=S.pp,T=S.timer;
-const tc=el('section','para tmc'),th=el('div','rb-learn-heading');th.append(el('strong',null,'Fokustimer'),rbLearnSwitch('timer',rbVisualTimer));tc.append(th);
+const tc=el('section','para tmc'),th=el('div','rb-learn-heading');th.append(el('strong',null,'Fokustimer'),rbLearnSwitch('timer',rbVisualTimer),rbNotifySwitch());tc.append(th);
 if(T){tc.append(el('div','mut',(T.mode==='p'?'Pomodoro':'Timer')+' · '+fn(T.f)),el('b',null,T.l));if(rbVisualTimer){const duration=T.mode==='p'?Math.max(1,(T.ph==='f'?P.po.f:(T.n%4===0?P.po.l:P.po.b))*MIN):H1;const used=T.mode==='p'?duration-(T.run?Math.max(0,T.pe-Date.now()):T.rem):tmWork(T)%H1;const face=el('div','timer-ring');rbRing(face,Math.max(0,Math.min(100,used/duration*100))+'%');face.append(el('div','rb-timer-face'));face.firstChild.append(el('div','tmv big'),el('small','mut timer-phase',T.mode==='p'?(T.ph==='f'?'Fokus':'Pause'):'Lernzeit'));tc.append(face)}else tc.append(el('div','tmv big rb-timer-number'));tc.append(el('div','mut timer-work'),el('div','mut timer-state'));if(T.mode==='p')tc.append(el('div','mut timer-pomodoro'));
 const r=el('div','row'),pb=el('button','p',T.run?'⏸ Pause':'▶ Weiter'),bk=el('button',null,'Buchen & beenden'),ds=el('button',null,'Verwerfen');pb.dataset.timerAction='pause';pb.onclick=tmToggle;bk.dataset.timerAction='book';bk.onclick=()=>tmBook(false);ds.onclick=async()=>{if(await rbConfirm('Timer verwerfen? Die Zeit wird nicht gebucht.','Verwerfen')){S.timer=null;save();tmRefresh()}};r.append(pb,bk);if(T.tid){const dn=el('button',null,'✓ Aufgabe erledigt');dn.onclick=()=>tmBook(true);r.append(dn)}r.append(ds);const sg2=el('div','seg');[['n','Normal'],['p','Pomodoro']].forEach(([v,n])=>{const b=el('button',T.mode===v?'on':null,n);b.dataset.timerAction=v;b.onclick=()=>tmMode(v);sg2.append(b)});tc.append(sg2,r);setTimeout(tmTick,0)}
 else{tc.append(el('div','mut','Starte an einer Aufgabe, einem Lernblock oder frei für ein Fach.'));
@@ -4874,7 +5041,7 @@ const overview=el('section','para learn-overview'),heading=el('div','rb-learn-he
 const st=el('div','stats');const stat=(value,label)=>{const cell=el('div','kt');cell.append(el('b',null,value),el('div','mut',label));st.append(cell)};
 if(rbVisualStats){const days=Array.from({length:7},(_,i)=>{const d=mon0(0);d.setDate(d.getDate()+i);return ymd(d)}),daily=days.map(d=>logs.filter(x=>x.d===d).reduce((sum,x)=>sum+x.h,0));st.append(rbWeekChart(days,daily,plH,tdk))}else{stat(f1(tdH)+' h','Heute gelernt');stat(f1(wkH)+(plH?' / '+f1(plH):'')+' h','Diese Woche gebucht / geplant')}
 stat(open.length+(od?' · '+od+' überfällig':''),'Offene Aufgaben');stat(nx?Math.ceil((new Date(nx.exam+'T08:00')-now)/D1)+' Tage':'Keine',nx?'bis '+nx.name:'Klausur geplant');if(!nx){const add=el('button','rb-tile-action','Klausur eintragen');add.type='button';add.onclick=()=>openView('fach');st.lastElementChild.append(add)}overview.append(st);m.append(overview);
-const tc=el('section','para tmc'),th=el('div','rb-learn-heading');th.append(el('strong',null,'Fokustimer'),rbLearnSwitch('timer',rbVisualTimer));tc.append(th);
+const tc=el('section','para tmc'),th=el('div','rb-learn-heading');th.append(el('strong',null,'Fokustimer'),rbLearnSwitch('timer',rbVisualTimer),rbNotifySwitch());tc.append(th);
 if(T){tc.append(el('div','mut',(T.mode==='p'?'Pomodoro':'Timer')+' · '+fn(T.f)),el('b',null,T.l));if(rbVisualTimer){const duration=T.mode==='p'?Math.max(1,(T.ph==='f'?P.po.f:(T.n%4===0?P.po.l:P.po.b))*MIN):H1;const used=T.mode==='p'?duration-(T.run?Math.max(0,T.pe-Date.now()):T.rem):tmWork(T)%H1;const face=el('div','timer-ring');rbRing(face,Math.max(0,Math.min(100,used/duration*100))+'%');face.append(el('div','rb-timer-face'));face.firstChild.append(el('div','tmv big'),el('small','mut',T.mode==='p'?(T.ph==='f'?'Fokus':'Pause'):'Lernzeit'));tc.append(face)}else tc.append(el('div','tmv big rb-timer-number'));if(T.mode==='p')tc.append(el('div','mut','Pomodoro '+(T.n+1)+' · der Rhythmus läuft, bis du buchst'));
 const r=el('div','row'),pb=el('button','p',T.run?'⏸ Pause':'▶ Weiter'),bk=el('button',null,'Buchen & beenden'),ds=el('button',null,'Verwerfen');pb.onclick=tmToggle;bk.onclick=()=>tmBook(false);ds.onclick=async()=>{if(await rbConfirm('Timer verwerfen? Die Zeit wird nicht gebucht.','Verwerfen')){S.timer=null;save();draw()}};r.append(pb,bk);if(T.tid){const dn=el('button',null,'✓ Aufgabe erledigt');dn.onclick=()=>tmBook(true);r.append(dn)}r.append(ds);const sg2=el('div','seg');[['n','Normal'],['p','Pomodoro']].forEach(([v,n])=>{const b=el('button',T.mode===v?'on':null,n);b.onclick=()=>tmMode(v);sg2.append(b)});tc.append(sg2,r);setTimeout(tmTick,0)}
 else{tc.append(el('div','mut','Starte an einer Aufgabe, einem Lernblock oder frei für ein Fach.'));
@@ -5483,11 +5650,13 @@ function inkLawPicker(ref,onSave,host,subject='',browse=false,scopeLaw=''){
     const l=S.laws.find(x=>x.id===filter.value),q=query.value.trim();
     const found=q?lawMatches(l||picked?.l||(browse==='open'?law():null),q,l||null):l?l.paras.map(p=>({l,p})):[];
     count.textContent=!S.laws.length?'Importiere zuerst ein Gesetz unter „Lesen“.':!q&&!l?'Norm suchen oder ein Gesetz zum Durchblättern auswählen.':found.length+' Treffer';
+    if(browse==='open'&&!q&&!l){const recent=recentItems();if(recent.length){const box=el('div','rb-recent-list');box.append(el('h3',null,'Zuletzt geöffnet'),...recent.map(x=>recentButton(x,()=>d.close())));results.append(box)}}
     for(const hit of found.slice(0,limit)){
       const {l,p}=hit,b=inkButton('',()=>{picked=hit;markChoice()});b.dataset.norm='';b._hit=hit;
       b.append(el('strong',null,l.name+' · '+p.key),el('small',null,p.text.split('\n')[0].replace(p.key,'').trim()||'Normtext'));results.append(b);
     }
     if(found.length>limit)results.append(inkButton('Weitere Treffer anzeigen',()=>{const old=limit;limit+=30;render();results.children[old]?.focus()}));
+    if(browse==='open'&&q)results.append(...extraSearchGroups(q,()=>d.close(),render));
     markChoice();
   };
   filter.onchange=query.oninput=()=>{limit=30;render();results.scrollTop=0};
@@ -5776,6 +5945,7 @@ function readerInk({s,pdf,body,ov,stage,sidebar,doc,go,position,rotate,sideHide,
     b.classList.add('ink-swatch');b.style.setProperty('--marker-swatch',c);b.title='Marker: '+name;b.setAttribute('aria-label',b.title);return b;
   });
   const dockUndo=inkButton('↶',()=>travel(undo,redo));readerIcon(dockUndo,'undo','Rückgängig');
+  const dockRedo=inkButton('↷',()=>travel(redo,undo));readerIcon(dockRedo,'redo','Wiederholen');
   const eraserBar=el('div','ink-eraser-bar');eraserBar.id='sv-eraser-options';eraserBar.hidden=true;
   const group=label=>{const g=el('div','ink-choice-group');g.setAttribute('role','group');g.setAttribute('aria-label',label);eraserBar.append(g);return g};
   const modes=group('Radiermodus'),sizeGroup=group('Radierergröße');
@@ -5790,7 +5960,7 @@ function readerInk({s,pdf,body,ov,stage,sidebar,doc,go,position,rotate,sideHide,
   const eraser=readerIcon(inkButton('Radierer',()=>setTool(erasing(tool)?'read':settings.eraserMode==='stroke'?'stroke':'eraser')),'eraser','Radierer');
   eraser.setAttribute('aria-controls',eraserBar.id);
   const linkB=readerIcon(inkButton('Normverknüpfungen',()=>linkMenu()),'link','Normverknüpfungen');
-  dock.append(hand,pen,...swatches,eraser,linkB,dockUndo);stage.append(dock);
+  dock.append(hand,pen,...swatches,eraser,linkB,dockUndo,dockRedo);stage.append(dock);
   const grip=el('button','dock-grip','⠿');grip.type='button';grip.title='Werkzeuge verschieben · Pfeiltasten oder ziehen';grip.setAttribute('aria-label',grip.title);dock.prepend(grip);
   const foldButton=el('button','dock-fold','⌃');foldButton.type='button';foldButton.setAttribute('aria-label','Werkzeugleiste ein- oder ausklappen');foldButton.setAttribute('aria-expanded','true');dock.insertBefore(foldButton,hand);
   let edge='top',drag=null,dockFrame=0;try{const saved=localStorage.getItem('rubrum.dock.edge');if(['top','left','right'].includes(saved))edge=saved}catch{}
@@ -5838,7 +6008,7 @@ function readerInk({s,pdf,body,ov,stage,sidebar,doc,go,position,rotate,sideHide,
   function updateControls(){
     hand.setAttribute('aria-pressed',String(tool==='pan'));pen.setAttribute('aria-pressed',String(tool==='pen'));
     pen.title=tool==='pen'?'Stifteinstellungen öffnen':'Stift auswählen';pen.setAttribute('aria-haspopup',tool==='pen'?'dialog':'false');
-    swatches.forEach((b,i)=>b.setAttribute('aria-pressed',String(tool==='marker'&&color===colors[i][1])));dockUndo.disabled=!undo.length;
+    swatches.forEach((b,i)=>b.setAttribute('aria-pressed',String(tool==='marker'&&color===colors[i][1])));dockUndo.disabled=!undo.length;dockRedo.disabled=!redo.length;
     for(const b of presets)b.setAttribute('aria-pressed',String(tool===b.dataset.tool));
     const rad=erasing(tool),ink=['pen','marker'].includes(tool);
     eraserBar.hidden=!rad;eraser.setAttribute('aria-pressed',String(rad));
@@ -6945,11 +7115,12 @@ resolveB.hidden=true;
 const getB=inkButton('Serverstand übernehmen',()=>runSync('receive',true));
 const copyB=inkButton('Serverstand als Backup sichern',()=>runSync('copy',true));
 const unlink=inkButton('Sync trennen',()=>{if(!syncRunning){localStorage.removeItem(syncKey);code.value='';resolveB.hidden=true;syncState.textContent='Synchronisierung getrennt. Lokale Daten bleiben erhalten.'}});
+const storeUse=el('span','mut rb-storage-use');storeUse.id='rb-storage-use';
 const storeB=inkButton('Lokalen Speicher schützen',async()=>{
   try{const granted=await navigator.storage?.persist?.();toast(granted?'Dauerhafter Browserspeicher gewährt. Backups bleiben sinnvoll.':'Browser hat dauerhaften Speicher nicht zugesagt. Bitte Backups behalten.')}catch{toast('Dauerhafter Speicher konnte nicht angefragt werden.')}
 });
 syncBox.append(el('summary',null,'Privater Geräteabgleich'),el('p','mut','Optional · eigener Rubrum-Server. Zuerst auf dem Ausgangsgerät senden, dann auf dem zweiten Gerät übernehmen. Lokale Änderungen werden bei geöffneter App nach der Rückkehr ins Netz abgeglichen. Bei zwei geänderten Ständen wird nichts automatisch überschrieben.'),code,upB,getB,syncB,copyB,resolveB,unlink,syncState);
-network.append(offState,storeB,syncBox);
+network.append(offState,storeB,storeUse,syncBox);
 const hosted=window.isSecureContext&&/^https?:$/.test(location.protocol);
 if(!hosted){syncBox.hidden=true;offState.textContent='Dateimodus: Für den iPad-Start ohne Internet Rubrum einmal als HTTPS-Web-App installieren.'}
 else if('serviceWorker' in navigator){
@@ -7085,6 +7256,22 @@ function rbConfirm(message,okLabel='OK',danger=true){return new Promise(resolve=
   d.addEventListener('click',e=>{if(e.target===d)end(false)});
   d.showModal();no.focus();
 })}
+/* Ersetzen beim Import: Datei und aktueller Stand nebeneinander; „Erst sichern, dann ersetzen“ als sicherer Weg.
+   Rückgabe 'safe' | 'replace' | false. Abbrechen ist fokussiert, Escape bricht ab. */
+function rbReplaceChoice(file,o){return new Promise(resolve=>{
+  const msg='Aktuellen App-Datenstand ersetzen? Vorher bei Bedarf einen Vollexport erstellen.';
+  if(typeof HTMLDialogElement!=='function'){resolve(confirm(msg)&&'replace');return}
+  const d=document.createElement('dialog');d.className='rb-confirm rb-replace';d.setAttribute('aria-label','Datenstand ersetzen');
+  const p=el('p',null,msg);p.id='rb-confirm-text';d.setAttribute('aria-describedby',p.id);
+  const count=(x,k)=>Array.isArray(x?.[k])?x[k].length:0,rows=[['Gesetze','laws'],['Skripte','scripts'],['Fächer','fach'],['Aufgaben','tasks'],['Termine','ev']];
+  const t=el('table','rb-compare'),hd=el('tr');hd.append(el('th'),el('th',null,'Datei'),el('th',null,'Jetzt'));t.append(el('caption',null,file.name),hd);
+  for(const [label,k] of rows){const r=el('tr'),a=count(o,k),b=count(S,k);r.append(el('th',null,label),el('td',null,String(a)),el('td',a<b?'less':null,String(b)));t.append(r)}
+  const row=el('div','rb-confirm-row'),no=el('button',null,'Abbrechen'),safe=el('button','rb-safe','Erst sichern, dann ersetzen'),yes=el('button','p rb-danger','Ersetzen');
+  const opener=document.activeElement;no.type=safe.type=yes.type='button';row.append(no,safe,yes);d.append(p,t,row);document.body.append(d);
+  let done=false;const end=v=>{if(done)return;done=true;d.close();d.remove();if(opener?.isConnected)opener.focus({preventScroll:true});resolve(v)};
+  no.onclick=()=>end(false);safe.onclick=()=>end('safe');yes.onclick=()=>end('replace');d.addEventListener('cancel',e=>{e.preventDefault();end(false)});
+  d.addEventListener('click',e=>{if(e.target===d)end(false)});d.showModal();no.focus();
+})}
 /* Texteingabe im Rubrum-Design statt window.prompt: Escape/Abbrechen = null, Enter = Übernehmen. */
 function rbPrompt(message,value='',okLabel='Übernehmen'){return new Promise(resolve=>{
   if(typeof HTMLDialogElement!=='function'){resolve(prompt(message,value));return}
@@ -7118,6 +7305,8 @@ if(S.laws.some(l=>l.id===lastNorm?.law&&l.paras.some(p=>p.key===lastNorm.key))){
 if(view==='learn'&&law())build();
 restoringReader=view==='skr'&&!!savedView?.readerId;
 draw();
+backupState();
+if(broken===null)for(const id of pendingScriptDeletes())finishScriptDelete(id);
 if(entryNorm)focusNorm(entryNorm.start);
 if(restoringReader)skOpen(savedView.readerId).finally(()=>{restoringReader=false;rememberReadingView()});
 }
@@ -7515,4 +7704,96 @@ bootRubrum();
 /* iOS/Safari: Zwei-Finger-Zoom der ganzen Seite außerhalb des PDF-Readers verhindern (Safari-eigene Gesten-Ereignisse).
    Der Reader (#sv) zoomt weiterhin selbst. */
 for (const type of ['gesturestart', 'gesturechange']) document.addEventListener(type, e => { if (!e.target?.closest?.('#sv')) e.preventDefault(); }, {passive: false});
+
+/* Komfort-Runde: „Zuletzt geöffnet“ unter dem leeren iPad-Suchfeld und Zahl fälliger Karteikarten am Bereich „Lernen“.
+   Reine Anzeige; Daten kommen aus recentItems()/dueCardCount() der App. */
+(() => {
+  const q = document.getElementById('q');
+  if (q && typeof recentItems === 'function') {
+    const box = document.createElement('div');
+    box.id = 'rb-recent'; box.className = 'rb-recent-pop rb-recent-list'; box.hidden = true;
+    box.setAttribute('role', 'region'); box.setAttribute('aria-label', 'Zuletzt geöffnet');
+    document.body.append(box);
+    const hide = () => { box.hidden = true; };
+    const show = () => {
+      if (q.value.trim() || getComputedStyle(q).display === 'none') { hide(); return; }
+      const items = recentItems(); if (!items.length) { hide(); return; }
+      const h = document.createElement('h3'); h.textContent = 'Zuletzt geöffnet';
+      box.replaceChildren(h, ...items.map(x => recentButton(x, hide)));
+      const r = q.getBoundingClientRect();
+      box.style.top = Math.round(r.bottom + 8) + 'px';
+      box.style.right = Math.round(Math.max(12, innerWidth - r.right)) + 'px';
+      box.hidden = false;
+    };
+    q.addEventListener('focus', show); q.addEventListener('input', show);
+    q.addEventListener('keydown', e => {
+      if (e.key === 'Escape') hide();
+      else if (e.key === 'ArrowDown' && !box.hidden) { e.preventDefault(); box.querySelector('button')?.focus(); }
+    });
+    box.addEventListener('keydown', e => {
+      if (e.key === 'Escape') { hide(); q.focus(); }
+      else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        const all = [...box.querySelectorAll('button')], i = all.indexOf(document.activeElement);
+        if (i < 0) return; e.preventDefault();
+        if (e.key === 'ArrowUp' && i === 0) q.focus(); else all[Math.min(all.length - 1, Math.max(0, i + (e.key === 'ArrowDown' ? 1 : -1)))].focus();
+      }
+    });
+    document.addEventListener('focusin', e => { if (e.target !== q && !box.contains(e.target)) hide(); });
+    document.addEventListener('pointerdown', e => { if (e.target !== q && !box.contains(e.target)) hide(); }, true);
+    addEventListener('resize', hide);
+  }
+  if (typeof dueCardCount !== 'function') return;
+  let pending = 0;
+  const paint = () => {
+    pending = 0; let n = 0;
+    try { n = dueCardCount(); } catch { n = 0; }
+    for (const id of ['vl', 'mobile-learn']) {
+      const a = document.getElementById(id); if (!a) continue;
+      if (n > 0) { a.dataset.due = n > 99 ? '99+' : String(n); a.setAttribute('aria-label', 'Lernen · ' + n + (n === 1 ? ' Karte' : ' Karten') + ' fällig'); }
+      else { delete a.dataset.due; a.removeAttribute('aria-label'); }
+    }
+  };
+  const later = () => {
+    if (pending) return;
+    pending = (window.requestIdleCallback ? requestIdleCallback(paint, {timeout: 2000}) : setTimeout(paint, 300)) || 1;
+  };
+  const main = document.getElementById('m');
+  if (main) new MutationObserver(later).observe(main, {childList: true});
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) later(); });
+  setInterval(later, 60000); later();
+})();
+
+/* Komfort-Runde: In der Einzelansicht einer Norm mit dem Finger waagerecht wischen = vorige/nächste Norm.
+   Nur passive Listener (Scrollen bleibt unberührt), nur ein Finger (kein Stift), mindestens 60 px, höchstens 30° schräg,
+   nicht im Pencil-Markiermodus, nicht in Feldern, nicht bei Textauswahl, nicht in waagerecht scrollbaren Bereichen,
+   nicht im PDF-Reader. Ausgelöst wird der vorhandene Knopf ‹ bzw. ›. */
+(() => {
+  const main = document.getElementById('m'); if (!main) return;
+  let start = null;
+  const blocked = t => {
+    if (!t?.closest || t.closest('input, textarea, select, [contenteditable], .ink-overlay, svg, dialog')) return true;
+    for (let n = t; n && n !== main; n = n.parentElement) if (n.scrollWidth > n.clientWidth + 2 && /auto|scroll/.test(getComputedStyle(n).overflowX)) return true;
+    return false;
+  };
+  const single = () => typeof view !== 'undefined' && view === 'read' && !document.getElementById('sv') && !main.classList.contains('law-drawing') &&
+    !(document.getElementById('q')?.value) && (typeof lawListStart === 'undefined' || lawListStart === null) && main.querySelector('.norm-nav');
+  main.addEventListener('touchstart', e => {
+    start = null;
+    if (e.touches.length !== 1) return;
+    const t = e.touches[0];
+    if (t.touchType === 'stylus' || !single() || blocked(e.target)) return;
+    start = {x: t.clientX, y: t.clientY, at: Date.now(), sy: scrollY};
+  }, {passive: true});
+  main.addEventListener('touchmove', e => { if (e.touches.length !== 1) start = null; }, {passive: true});
+  main.addEventListener('touchcancel', () => { start = null; }, {passive: true});
+  main.addEventListener('touchend', e => {
+    const s0 = start; start = null; if (!s0 || e.touches.length) return;
+    const t = e.changedTouches[0]; if (!t || t.touchType === 'stylus') return;
+    const dx = t.clientX - s0.x, dy = t.clientY - s0.y;
+    if (Math.abs(dx) < 60 || Math.abs(dy) > Math.abs(dx) * 0.577 || Date.now() - s0.at > 800 || Math.abs(scrollY - s0.sy) > 12) return;
+    if (String(getSelection?.() || '').trim() || !single()) return;
+    const b = main.querySelector('.norm-nav button[aria-label="' + (dx < 0 ? 'Nächste Norm' : 'Vorherige Norm') + '"]');
+    if (b && !b.disabled) b.click();
+  }, {passive: true});
+})();
 </script></body></html>

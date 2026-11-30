@@ -19,6 +19,14 @@
 19. Nach Pencil-Markieren scrollt der Finger nativ (iPad/iPhone), ohne Nachführen per scrollBy.
 20. PDF-Reader: Lupe neben dem Gesetz sucht im offenen Gesetz.
 21. Kein ungewollter Seiten-Zoom in der App-Oberfläche; Reader behält sein Zoomen.
+22. Komfort: Vollexport wird probegelesen (unvollständige PDF → Warnung), Backup-Stand mit Hinweispunkt und
+    „Nicht mehr erinnern“, Gegenüberstellung beim Ersetzen mit „Erst sichern, dann ersetzen“, Speicherbelegung.
+23. Komfort: Skript löschen lässt sich 8 s rückgängig machen (PDF und Anmerkungen gleich); danach bzw. nach Neuladen
+    keine verwaiste PDF. Reader-Werkzeugleiste hat „Wiederholen“.
+24. Komfort: Zuletzt geöffnet (Suchfeld, iPhone-Lupe, Weiterlesen), Timer-Ende als Blatt und im Tab-Titel,
+    Zahl fälliger Karten an „Lernen“, Suche findet Notizen und Skriptnamen.
+25. Komfort: Waagerechtes Wischen mit dem Finger wechselt die Norm; senkrechtes Scrollen, schräges Wischen,
+    kurze Wege und der Pencil-Markiermodus lösen nichts aus.
 
 Run with Python, Playwright and a local Chromium (env CHROMIUM).
 """
@@ -459,6 +467,184 @@ def check_no_page_zoom(browser, url):
     assert not reader, "PDF-Reader würde Zoomsperre erben"
 
 
+def check_qol_backup(browser, url):
+    import base64
+    b64 = lambda b: base64.b64encode(b).decode()
+    ctx = browser.new_context(**IPAD, accept_downloads=True); page = ctx.new_page()
+    page.goto(url); page.wait_for_timeout(800)
+    page.evaluate(UPLOAD, [['Alpha', b64(_pdf('Alpha', 2))], ['Beta', b64(_pdf('Beta', 3))]])
+    page.wait_for_timeout(300)
+    due0 = page.evaluate("document.querySelector('#gear').dataset.backup||''")
+    asked = page.evaluate("localStorage.getItem('rubrum.persistAsked')")
+    # wie auf iOS: gespeicherte PDF von „Beta“ ist abgeschnitten (beginnt mit %PDF-, aber ohne %%EOF)
+    page.evaluate("""async()=>{const b=S.scripts[1],r=await scriptRecord(b.id),u=new Uint8Array(await r.blob.arrayBuffer());window._beta=r.blob;
+      await dbRun(dbName,'f','readwrite',st=>st.put({...r,blob:new Blob([u.slice(0,u.length>>1)],{type:'application/pdf'})},b.id))}""")
+    page.evaluate("modal('bk')"); page.wait_for_timeout(300)
+    with page.expect_download(): page.locator('#xa').click()
+    page.wait_for_function("!/wird erstellt/.test(document.querySelector('#me').textContent)", timeout=15000)
+    warn = page.evaluate("document.querySelector('#me').textContent")
+    stamp1 = page.evaluate("localStorage.getItem('rubrum.lastFullExport')")
+    page.evaluate("""async()=>{const b=S.scripts[1],r=await scriptRecord(b.id);await dbRun(dbName,'f','readwrite',st=>st.put({...r,blob:window._beta},b.id))}""")
+    with page.expect_download() as dl: page.locator('#xa').click()
+    page.wait_for_function("!/wird erstellt/.test(document.querySelector('#me').textContent)", timeout=15000)
+    ok = page.evaluate("document.querySelector('#me').textContent")
+    good = Path(os.environ.get("TMPDIR", "/tmp")) / "qol-gut.rubrum"; dl.value.save_as(str(good))
+    age = page.evaluate("document.querySelector('#rb-backup-age')?.textContent||''")
+    use = page.evaluate("document.querySelector('#rb-storage-use')?.textContent||''")
+    due1 = page.evaluate("document.querySelector('#gear').dataset.backup||''")
+    # Erinnerung nach 10 Tagen, abschaltbar, hält über Neuladen
+    page.evaluate("localStorage.setItem('rubrum.lastFullExport',String(Date.now()-10*864e5))"); page.reload(); page.wait_for_timeout(900)
+    due2 = page.evaluate("document.querySelector('#gear').dataset.backup||''")
+    page.evaluate("modal('bk')"); page.locator('#rb-backup-age button').click(); page.reload(); page.wait_for_timeout(900)
+    due3 = page.evaluate("document.querySelector('#gear').dataset.backup||''")
+    # Ersetzen: Gegenüberstellung, Abbrechen ändert nichts, „Erst sichern, dann ersetzen“ sichert und ersetzt
+    page.evaluate("S.scripts[0].name='Geändert';save()")
+    page.evaluate("modal('bk')"); page.set_input_files('#xf', str(good)); page.locator('#xi').click()
+    page.wait_for_selector('dialog.rb-replace[open]', timeout=8000)
+    table = page.evaluate("[...document.querySelectorAll('dialog.rb-replace tr')].map(r=>r.textContent).join('|')")
+    focus = page.evaluate("document.activeElement.textContent")
+    page.locator('dialog.rb-replace button', has_text='Abbrechen').click(); page.wait_for_timeout(200)
+    kept = page.evaluate("S.scripts[0].name")
+    page.locator('#xi').click(); page.wait_for_selector('dialog.rb-replace[open]', timeout=8000)
+    with page.expect_download() as dl2: page.locator('dialog.rb-replace .rb-safe').click()
+    page.wait_for_function("S.scripts[0]?.name==='Alpha'", timeout=15000)
+    backup = Path(os.environ.get("TMPDIR", "/tmp")) / "qol-vorher.rubrum"; dl2.value.save_as(str(backup))
+    restored = page.evaluate(PAGES)
+    ctx.close()
+    assert due0 == 'due', f"Hinweispunkt ohne Backup fehlt: {due0!r}"
+    assert asked in ('granted', 'denied'), f"Speicherschutz nicht angefragt: {asked}"
+    assert 'Fehler' in warn and 'Beta' in warn and stamp1 is None, f"Prüfung erkennt unvollständige PDF nicht: {warn!r} {stamp1}"
+    assert 'geprüft' in ok and '2 Skripte' in ok and '2 PDFs' in ok, f"Prüfmeldung: {ok!r}"
+    assert 'heute' in age and due1 == '', f"Backup-Stand: {age!r} {due1!r}"
+    assert 'belegt' in use, f"Speicherbelegung: {use!r}"
+    assert due2 == 'due' and due3 == '', f"Erinnerung/Abschalten: {due2!r} {due3!r}"
+    assert 'Skripte22' in table.replace(' ', '') and focus == 'Abbrechen', f"Gegenüberstellung: {table!r} Fokus {focus!r}"
+    assert kept == 'Geändert', f"Abbrechen hat ersetzt: {kept}"
+    assert backup.stat().st_size > 1000 and b'Ge\xc3\xa4ndert' in backup.read_bytes(), "Sicherung vor dem Ersetzen fehlt"
+    assert [x[2] for x in restored] == [2, 3], f"Ersetzen nach Sicherung: {restored}"
+
+
+def check_qol_script_undo(browser, url):
+    import base64, hashlib
+    b64 = lambda b: base64.b64encode(b).decode()
+    # Wiederholen in der schwebenden Reader-Werkzeugleiste
+    ctx = browser.new_context(viewport={"width": 1000, "height": 900}); page = ctx.new_page(); page.goto(url)
+    page.evaluate("""async enc => { view='skr'; const b=Uint8Array.from(atob(enc),c=>c.charCodeAt(0));
+        await skAdd([new File([b],'Folien.pdf',{type:'application/pdf'})]); await skOpen(S.scripts[0].id); }""", b64(_pdf('Folien', 2)))
+    page.wait_for_selector(".pg .ink-overlay")
+    page.locator('[title="Werkzeuge"]:visible').first.click(); page.locator('[title="Stift"]:visible').first.click()
+    cdp = page.context.new_cdp_session(page)
+    ev = lambda k, x, y: cdp.send("Input.dispatchMouseEvent", {"type": k, "pointerType": "pen", "x": x, "y": y, "button": "left", "buttons": int(k != "mouseReleased"), "force": .6})
+    box = page.locator("#sv .pdf-surface").first.bounding_box(); x, y = box["x"] + 120, box["y"] + 160
+    ev("mousePressed", x, y)
+    for i in range(1, 16): ev("mouseMoved", x + 10 * i, y + 3 * i)
+    ev("mouseReleased", x + 150, y + 45); page.wait_for_timeout(600)
+    count = "() => document.querySelectorAll('#sv .svc .pg > .ink-overlay:not(.ink-live) path').length"
+    dock = '#sv .ink-dock'
+    if page.evaluate(f"document.querySelector('{dock}').classList.contains('folded')"): page.locator(f'{dock} .dock-fold').click(); page.wait_for_timeout(300)
+    redo0 = page.evaluate(f"document.querySelector('{dock} [aria-label=Wiederholen]')?.disabled")
+    drawn = page.evaluate(count)
+    page.locator(f'{dock} [aria-label="Rückgängig"]').click(); page.wait_for_timeout(300); undone = page.evaluate(count)
+    page.locator(f'{dock} [aria-label="Wiederholen"]').click(); page.wait_for_timeout(300); redone = page.evaluate(count)
+    ctx.close()
+    assert redo0 is True and drawn >= 1 and undone == 0 and redone == drawn, f"Wiederholen im Dock: {redo0} {drawn} {undone} {redone}"
+    # Skript löschen → Rückgängig
+    ctx = browser.new_context(**IPAD); page = ctx.new_page(); page.goto(url); page.wait_for_timeout(800)
+    page.evaluate(UPLOAD, [['Alpha', b64(_pdf('Alpha', 2))], ['Beta', b64(_pdf('Beta', 3))]])
+    page.evaluate("""async()=>{const a=S.scripts[0];await dbRun(dbName,'f','readwrite',st=>st.put({pages:{1:[{t:'pen',c:'#000',w:2,p:[[1,1],[5,5]]}]}},inkKey(a.id)))}""")
+    snap = """async()=>{const a=S.scripts.find(x=>x.name==='Alpha');if(!a)return null;const r=await scriptRecord(a.id);
+      return [S.scripts.map(x=>x.name).join(),[...new Uint8Array(await crypto.subtle.digest('SHA-256',await r.blob.arrayBuffer()))].join(),JSON.stringify(await sdb('get',inkKey(a.id))),(a.bm||[]).join()]}"""
+    page.evaluate("S.scripts[0].bm=[2];save()")
+    before = page.evaluate(snap); alpha = page.evaluate("S.scripts[0].id"); beta = page.evaluate("S.scripts[1].id")
+    page.evaluate("openView('skr')"); page.wait_for_timeout(300)
+    page.locator('#m button[aria-label="Skript löschen: Alpha"]').click(); page.locator('dialog.rb-confirm[open] button.p').click()
+    page.wait_for_selector('#ts button', timeout=4000); gone = page.evaluate("S.scripts.map(x=>x.name).join()")
+    page.locator('#ts button', has_text='Rückgängig').click(); page.wait_for_function("S.scripts.length===2", timeout=4000)
+    after = page.evaluate(snap)
+    # ohne Rückgängig: nach 8 s endgültig weg
+    page.locator('#m button[aria-label="Skript löschen: Alpha"]').click(); page.locator('dialog.rb-confirm[open] button.p').click()
+    page.wait_for_timeout(500); still = page.evaluate(f"(async()=>!!(await sdb('get','{alpha}')))()")
+    page.wait_for_timeout(8500); final = page.evaluate(f"(async()=>[!!(await sdb('get','{alpha}')),!!(await sdb('get',inkKey('{alpha}'))),localStorage.getItem('rubrum.pendingScriptDelete')])()")
+    # Neuladen innerhalb der 8 s hinterlässt keine verwaiste PDF
+    page.locator('#m button[aria-label="Skript löschen: Beta"]').click(); page.locator('dialog.rb-confirm[open] button.p').click()
+    page.wait_for_timeout(300)
+    page.reload(); page.wait_for_timeout(1500)
+    orphan = page.evaluate(f"(async()=>[S.scripts.length,!!(await sdb('get','{beta}')),localStorage.getItem('rubrum.pendingScriptDelete')])()")
+    ctx.close()
+    assert gone == 'Beta', f"Löschen: {gone}"
+    assert after == before, f"Rückgängig stellt nicht alles her: {before} → {after}"
+    assert still is True and final == [False, False, None], f"Endgültiges Löschen: {still} {final}"
+    assert orphan == [0, False, None], f"Verwaiste PDF nach Neuladen: {orphan}"
+
+
+def check_qol_fast(browser, url):
+    import base64
+    b64 = lambda b: base64.b64encode(b).decode()
+    setup = """()=>{const l=S.laws[0];S.marks[l.id]={[l.paras[1].key]:{star:true,hl:[],note:'Merke Kaufvertrag'},[l.paras[3].key]:{star:true,hl:[]}};save()}"""
+    ctx = browser.new_context(**IPAD); page = ctx.new_page(); page.goto(url); page.wait_for_timeout(800)
+    page.evaluate(ADD_LAW, LAW); page.evaluate(setup)
+    page.evaluate(UPLOAD, [['Kaufrecht Skript', b64(_pdf('K', 2))]])
+    for k in ('§ 3', '§ 2'): page.evaluate(f"go(S.laws[0].id,'{k}')"); page.wait_for_timeout(250)
+    page.evaluate("openView('home')"); page.wait_for_timeout(300)
+    page.locator('#q').focus(); page.wait_for_timeout(200)
+    pop = page.evaluate("(()=>{const b=document.querySelector('#rb-recent');return b&&!b.hidden?[...b.querySelectorAll('.rb-recent-item strong')].map(x=>x.textContent):[]})()")
+    page.keyboard.press('Escape'); page.evaluate("document.activeElement.blur();openView('home')"); page.wait_for_timeout(300)
+    home = page.evaluate("[...document.querySelectorAll('#m .recent-work :is(a,button)')].map(x=>x.textContent)")
+    page.locator('#q').fill('kauf'); page.wait_for_timeout(400)
+    groups = page.evaluate("[...document.querySelectorAll('#m .rb-search-group > b')].map(x=>x.textContent)")
+    page.locator('#q').fill(''); page.wait_for_timeout(1500)
+    due = page.evaluate("[document.querySelector('#vl').dataset.due||'',document.querySelector('#vl').getAttribute('aria-label')||'']")
+    # Timer-Ende
+    title0 = page.evaluate("document.title")
+    page.evaluate("S.timer={l:'Test',tid:'',block:'',mode:'p',acc:0,t0:Date.now()-60000,run:true,ph:'f',pe:Date.now()-1,rem:0,n:0};tmTick()")
+    notice = page.evaluate("[!!document.querySelector('dialog.rb-timer-notice[open]'),document.title,S.timer.ph]")
+    page.locator('dialog.rb-timer-notice button.p').click(); page.wait_for_timeout(200)
+    title1 = page.evaluate("document.title"); page.evaluate("S.timer=null;save()")
+    ctx.close()
+    # iPhone-Lupe
+    ctx = browser.new_context(**IPHONE); page = ctx.new_page(); page.goto(url); page.wait_for_timeout(800)
+    page.evaluate(ADD_LAW, LAW); page.evaluate(setup); page.evaluate("go(S.laws[0].id,'§ 4')"); page.wait_for_timeout(300)
+    page.locator('#phone-search').click(); page.wait_for_timeout(300)
+    phone = page.evaluate("[...document.querySelectorAll('dialog[open] .rb-recent-item strong')].map(x=>x.textContent)")
+    page.locator('dialog[open] input[type=search]').fill('kauf'); page.wait_for_timeout(300)
+    pgroups = page.evaluate("[...document.querySelectorAll('dialog[open] .rb-search-group > b')].map(x=>x.textContent)")
+    page.locator('dialog[open] .rb-search-group button').first.click(); page.wait_for_timeout(400)
+    went = page.evaluate("normFocus")
+    ctx.close()
+    assert pop[:2] == ['Testgesetz · § 2', 'Testgesetz · § 3'], f"Zuletzt geöffnet im Suchfeld: {pop}"
+    assert len(home) == 3 and home[0] == 'Testgesetz · § 2', f"Weiterlesen: {home}"
+    assert groups == ['In deinen Notizen · 1', 'Skripte · 1'], f"Suchgruppen: {groups}"
+    assert due == ['2', 'Lernen · 2 Karten fällig'], f"Fällige Karten: {due}"
+    assert notice[0] and notice[1].startswith('⏱') and notice[2] == 'b', f"Timer-Ende: {notice}"
+    assert title1 == title0, f"Titel nicht zurückgesetzt: {title1!r}"
+    assert phone and phone[0] == 'Testgesetz · § 4', f"iPhone zuletzt geöffnet: {phone}"
+    assert pgroups == ['In deinen Notizen · 1'] and went == '§ 2', f"iPhone-Suche Notizen: {pgroups} {went}"
+
+
+def check_qol_swipe(browser, url):
+    long = "\n".join(f"§ {i} Norm {i}\n" + "\n".join(f"({j}) " + "Wer eine Sache verkauft, ist verpflichtet, sie zu übergeben. " * 6 for j in range(1, 9)) for i in range(1, 6))
+    ctx = browser.new_context(**IPHONE); page = ctx.new_page(); page.goto(url); page.wait_for_timeout(800)
+    page.evaluate(ADD_LAW, long); page.evaluate("go(S.laws[0].id,'§ 2')"); page.wait_for_timeout(400)
+    cdp = page.context.new_cdp_session(page)
+    def swipe(dx, dy, steps=8):
+        box = page.locator('#m .txt').first.bounding_box(); x0, y0 = box['x'] + box['width'] / 2, min(box['y'] + 200, 600)
+        cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': x0, 'y': y0}]})
+        for i in range(1, steps + 1):
+            cdp.send('Input.dispatchTouchEvent', {'type': 'touchMove', 'touchPoints': [{'x': x0 + dx * i / steps, 'y': y0 + dy * i / steps}]}); page.wait_for_timeout(16)
+        cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []}); page.wait_for_timeout(500)
+        return page.evaluate("normFocus")
+    left = swipe(-200, 10)
+    right = swipe(200, -10)
+    y0 = page.evaluate("scrollY"); vert = swipe(0, -320); scrolled = page.evaluate("scrollY") - y0
+    diag = swipe(-150, -150)
+    short = swipe(-40, 0)
+    page.evaluate("document.querySelector('#m').classList.add('law-drawing')"); pencil = swipe(-200, 0)
+    ctx.close()
+    assert left == '§ 3' and right == '§ 2', f"Wischen: {left} {right}"
+    assert vert == '§ 2' and scrolled > 50, f"Senkrecht scrollt nicht oder wechselt: {vert} {scrolled}"
+    assert diag == '§ 2' and short == '§ 2' and pencil == '§ 2', f"Ungewollter Wechsel: {diag} {short} {pencil}"
+
+
 if __name__ == "__main__":
     root = Path(__file__).resolve().parents[1]
     handler = partial(SimpleHTTPRequestHandler, directory=root)
@@ -488,7 +674,11 @@ if __name__ == "__main__":
                              ("Vollexport mit falschen PDF-Längen", check_broken_rubrum_recovery),
                              ("Pencil, dann Finger-Scroll (iPad)", check_pencil_then_finger_scroll),
                              ("Reader: Lupe sucht im offenen Gesetz", check_reader_split_search_scope),
-                             ("Kein Seiten-Zoom in der Oberfläche", check_no_page_zoom)):
+                             ("Kein Seiten-Zoom in der Oberfläche", check_no_page_zoom),
+                             ("Komfort: Backup prüfen, erinnern, sicher ersetzen", check_qol_backup),
+                             ("Komfort: Skript löschen rückgängig, Wiederholen im Dock", check_qol_script_undo),
+                             ("Komfort: Zuletzt geöffnet, Timer-Ende, fällige Karten, Suche", check_qol_fast),
+                             ("Komfort: Wischen zwischen Normen", check_qol_swipe)):
                 try: fn(browser, url); results.append(f"OK    {name}")
                 except Exception as e: results.append(f"FEHLER {name}: {str(e).splitlines()[0][:160]}")
             browser.close()
