@@ -16,6 +16,7 @@
     Tippziele ≥ 44 pt und Dateiknopf, Tastenkürzel.
 17. Mehrere PDFs gleichzeitig: jede behält ihre eigene Datei; Prüfen und Ersetzen; Speicherfehler wird erkannt.
 18. Vollexport mit falschen PDF-Längen (iOS) lässt sich trotzdem einspielen.
+19. Nach Pencil-Markieren scrollt der Finger nativ (iPad/iPhone), ohne Nachführen per scrollBy.
 
 Run with Python, Playwright and a local Chromium (env CHROMIUM).
 """
@@ -392,6 +393,32 @@ def check_broken_rubrum_recovery(browser, url):
     assert b[0] == 3 and [x[2] for x in b[1]] == [2, 3, 4], f"Rettung verschobene Längen: {b}"
 
 
+def check_pencil_then_finger_scroll(browser, url):
+    """iPad/iPhone (Touch.touchType vorhanden, hier nachgebildet): nach Pencil-Markieren scrollt der Finger nativ."""
+    ctx = browser.new_context(**IPAD)
+    ctx.add_init_script("Object.defineProperty(Touch.prototype,'touchType',{get(){return 'direct'},configurable:true})")
+    page = ctx.new_page(); page.goto(url); page.wait_for_timeout(800)
+    page.evaluate(ADD_LAW, LONG); page.evaluate("lawListStart=0;normFocus=null;lawColor=1;draw();scrollTo(0,400)"); page.wait_for_timeout(300)
+    cdp = ctx.new_cdp_session(page)
+    x, y = page.evaluate("(()=>{for(let yy=150;yy<innerHeight-150;yy+=10)for(const xx of [innerWidth*0.4,innerWidth*0.55]){const h=document.elementFromPoint(xx,yy);if(h?.closest?.('#m .txt[data-law-key]'))return [xx,yy]}return null})()"); x -= 60
+    pen = lambda k, xx: cdp.send("Input.dispatchMouseEvent", {"type": k, "pointerType": "pen", "x": xx, "y": y, "button": "left", "buttons": int(k != "mouseReleased")})
+    pen("mousePressed", x)
+    for i in range(10): pen("mouseMoved", x + 12 * i)
+    pen("mouseReleased", x + 120); page.wait_for_timeout(400)
+    marked = page.evaluate("Object.values(S.marks[cur]||{}).reduce((a,m)=>a+(m.hl?.length||0),0)")
+    page.evaluate("()=>{window.__cap=0;const c=Element.prototype.setPointerCapture;Element.prototype.setPointerCapture=function(...a){__cap++;return c.apply(this,a)}}")
+    y0 = page.evaluate("scrollY")
+    fx, fy = page.evaluate("(()=>{for(let yy=150;yy<innerHeight-150;yy+=10)for(const xx of [innerWidth*0.4,innerWidth*0.55]){const h=document.elementFromPoint(xx,yy);if(h?.closest?.('#m .txt[data-law-key]'))return [xx,yy]}return null})()"); fy = max(fy, 400)
+    tp = lambda k, yy: cdp.send("Input.dispatchTouchEvent", {"type": k, "touchPoints": [] if k == 'touchEnd' else [{"x": fx, "y": yy, "id": 1}]})
+    tp('touchStart', fy)
+    for i in range(1, 16): tp('touchMove', fy - 15 * i); page.wait_for_timeout(16)
+    tp('touchEnd', fy - 225); page.wait_for_timeout(700)
+    moved, cap, ta = page.evaluate("scrollY") - y0, page.evaluate("__cap"), page.evaluate("getComputedStyle(document.querySelector('#m .txt[data-law-key]')).touchAction")
+    ctx.close()
+    assert marked == 1, f"Pencil-Markierung fehlt ({marked})"
+    assert cap == 0 and ta != 'none' and 200 <= moved <= 400, f"Finger-Scroll: Capture {cap}, touch-action {ta}, bewegt {moved}"
+
+
 if __name__ == "__main__":
     root = Path(__file__).resolve().parents[1]
     handler = partial(SimpleHTTPRequestHandler, directory=root)
@@ -418,7 +445,8 @@ if __name__ == "__main__":
                              ("UX: Tippziele und Dateiknopf", check_ux_targets_and_file),
                              ("UX: Tastenkürzel", check_ux_shortcuts),
                              ("Mehrere PDFs: Upload, Prüfen, Ersetzen", check_pdf_upload_and_replace),
-                             ("Vollexport mit falschen PDF-Längen", check_broken_rubrum_recovery)):
+                             ("Vollexport mit falschen PDF-Längen", check_broken_rubrum_recovery),
+                             ("Pencil, dann Finger-Scroll (iPad)", check_pencil_then_finger_scroll)):
                 try: fn(browser, url); results.append(f"OK    {name}")
                 except Exception as e: results.append(f"FEHLER {name}: {str(e).splitlines()[0][:160]}")
             browser.close()

@@ -1951,6 +1951,8 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
   dialog.rb-keys dt { font-weight:650;white-space:nowrap }
   dialog.rb-keys dd { margin:0 }
   dialog.rb-keys kbd { font:inherit;padding:2px 7px;border-radius:7px;background:var(--lg-control);border:1px solid var(--bd) }
+  /* Pencil-Markieren: auf iPad/iPhone scrollt der Finger nativ im Gesetzestext; Pencil-Berührungen hält das Skript fest */
+  :root.rb-stylus-aware :is(#m.law-drawing,#sv .ink-split.law-drawing) .txt[data-law-key] { touch-action:pan-x pan-y pinch-zoom }
 </style>
 </head><body>
 <header>
@@ -5171,12 +5173,23 @@ function cancelLawGesture(){
   g.root.classList.remove('law-inking');
   if(g.root.hasPointerCapture(g.pointer))g.root.releasePointerCapture(g.pointer);
 }
+/* iPad/iPhone: Touch.touchType unterscheidet Apple Pencil („stylus“) und Finger. Dann scrollt der Finger nativ (mit Schwung)
+   und nur Pencil-Berührungen im Gesetzestext werden am Scrollen gehindert. Vorher wurde der Finger per scrollBy
+   nachgeführt; iOS scrollte dabei teils zusätzlich selbst, die Seite sprang. Ohne touchType bleibt das bisherige Verhalten. */
+const stylusAware=typeof Touch!=='undefined'&&'touchType' in Touch.prototype;
+if(stylusAware){
+  document.documentElement.classList.add('rb-stylus-aware');
+  const holdPencil=e=>{if(lawColor<0&&!document.querySelector('#sv .ink-split.law-drawing'))return;
+    if([...e.changedTouches].some(t=>t.touchType==='stylus')&&e.target?.closest?.(':is(#m.law-drawing,#sv .ink-split.law-drawing) .txt[data-law-key]'))e.preventDefault()};
+  document.addEventListener('touchstart',holdPencil,{passive:false,capture:true});
+  document.addEventListener('touchmove',holdPencil,{passive:false,capture:true});
+}
 function wireLawPencil(root,para,context=null){
   root.dataset.lawKey=para.key;
   let finger=null;const color=()=>context?context.color():lawColor;
   root.addEventListener('pointerdown',e=>{
     if(color()>=0&&e.pointerType==='touch'){
-      if(!finger&&!lawGesture){finger={id:e.pointerId,x:e.clientX,y:e.clientY,startY:e.clientY,moved:false,mark:e.target.closest('mark')};root.setPointerCapture(e.pointerId)}
+      if(!finger&&!lawGesture){finger={id:e.pointerId,x:e.clientX,y:e.clientY,startY:e.clientY,moved:false,mark:e.target.closest('mark')};if(!stylusAware)root.setPointerCapture(e.pointerId)}
       return;
     }
     if(color()<0||lawGesture||e.pointerType!=='pen'||e.button!==0)return;
@@ -5196,7 +5209,7 @@ function wireLawPencil(root,para,context=null){
     return g;
   }
   root.onpointermove=e=>{
-    if(finger?.id===e.pointerId){if(Math.hypot(e.clientX-finger.x,e.clientY-finger.startY)>5)finger.moved=true;if(!lawGesture){if(context)context.scroll.scrollTop+=finger.y-e.clientY;else window.scrollBy(0,finger.y-e.clientY);}finger.y=e.clientY;return;}
+    if(finger?.id===e.pointerId){if(Math.hypot(e.clientX-finger.x,e.clientY-finger.startY)>5)finger.moved=true;if(!lawGesture&&!stylusAware){if(context)context.scroll.scrollTop+=finger.y-e.clientY;else window.scrollBy(0,finger.y-e.clientY);}finger.y=e.clientY;return;}
     const g=update(e);if(!g)return;
     cancelAnimationFrame(lawPreviewFrame);lawPreviewFrame=requestAnimationFrame(()=>lawPreview(g));
   };
