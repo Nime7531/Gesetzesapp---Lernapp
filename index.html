@@ -2951,6 +2951,8 @@ function rbGlassApply(){
 function rbGlassSettings(){const box=$('#rb-glass-settings');box.replaceChildren();for(const [key,label,help] of [['ui','Liquid Glass · Stärke','Durchsichtigkeit von Kopfzeile, Navigation und Werkzeugen: 0 % deckend · 50 % halb durchsichtig · 100 % klares Glas'],['paper','Liquid Glass · Flächen','Durchsichtigkeit aller Karten und Blöcke auf allen Seiten (nicht im PDF-Reader): 0 % deckend · 50 % halb durchsichtig · 100 % klares Glas']]){const l=el('label'),r=el('input'),o=el('output'),h=el('small',null,help);r.type='range';r.min=0;r.max=100;r.step=1;r.id='rb-glass-'+key;h.id=r.id+'-hint';r.setAttribute('aria-describedby',h.id);o.htmlFor=r.id;r.value=rbGlass[key];const show=()=>{o.textContent=r.value+' %';r.setAttribute('aria-valuetext',r.value==='0'?'Aus':o.textContent)};show();r.oninput=()=>{rbGlass[key]=+r.value;show();rbGlassApply();try{localStorage.setItem('rubrum.glass.'+key,r.value)}catch{}};l.append(el('span',null,label),o,r);box.append(l,h)}}
 rbGlassApply();
 
+/* Ein Formatierer für alle Agenda-Einträge (vorher pro Eintrag neu erzeugt, je ~0,5–1 ms). */
+const phoneDayFmt=new Intl.DateTimeFormat('de',{weekday:'short',day:'numeric',month:'numeric'});
 function phoneHome(m){
   const home=el('div','phone-home');
   m.append(home);
@@ -2973,7 +2975,7 @@ function phoneHome(m){
   if(entries.length)links.append(grid);else links.remove();
 
   const planner=section('Planer','Woche öffnen','week'),agenda=el('div','agenda');
-  const now=new Date(),today=ymd(now),dayLabel=d=>new Intl.DateTimeFormat('de',{weekday:'short',day:'numeric',month:'numeric'}).format(d);
+  const now=new Date(),today=ymd(now),dayLabel=d=>phoneDayFmt.format(d);
   const tasks=(S.tasks||[]).filter(t=>!t.done).map(task=>{
     const due=Date.parse(task.due+'T23:59'),hasDate=Number.isFinite(due);
     return {task,title:task.title,day:hasDate?task.due:'',s:hasDate?due:Infinity};
@@ -3865,7 +3867,7 @@ const idx=[];L.forEach((l,i)=>{if(hd.test(l))idx.push(i)});
 let r=idx.map((i,j)=>{const blk=L.slice(i,idx[j+1]??L.length),ti=blk[0].length<25&&blk[1]?blk[0]+' '+blk[1]:blk[0],dl=blk.find(l=>fr.test(l)&&dt.test(l));return{on:true,t:ti.slice(0,110),due:dl?gd(dl):gdue,h:Math.min(6,Math.max(1,Math.round((blk.join(' ').length/500+blk.filter(l=>/^(\(?[a-f]\)|\d+[.)]\s)/i.test(l)).length*.5)*2)/2)),f:gf}});
 if(!r.length)r=[{on:true,t:f.name.replace(/\.pdf$/i,''),due:gdue,h:2,f:gf}];
 imp={name:f.name,r};draw()}catch(e){toast('Aufgaben-PDF konnte nicht gelesen werden: '+e.message)}finally{await task?.destroy().catch(()=>{})}}
-function fsel(v,cb){const s=el('select');S.fach.forEach(f=>{const o=el('option',null,f.name||'(ohne Namen)');o.value=f.id;s.append(o)});s.value=v;s.onchange=()=>{cb(s.value);save()};return s}
+function fsel(v,cb){const s=el('select');s.setAttribute('aria-label','Fach');S.fach.forEach(f=>{const o=el('option',null,f.name||'(ohne Namen)');o.value=f.id;s.append(o)});s.value=v;s.onchange=()=>{cb(s.value);save()};return s}
 /* Ansichten */
 function weekV(m){ini();const w0=mon0(wk),k=ymd(w0),pl=S.plan[k]||[],now=Date.now(),w6=new Date(w0);w6.setDate(w6.getDate()+6);
 const top=el('div','noprint row'),pv=el('button',null,'‹'),nx=el('button',null,'›'),pb=el('button','p','Plan berechnen');
@@ -3876,7 +3878,7 @@ const pln=pl.reduce((a,b)=>a+(b.e-b.s),0)/H1,dn=pl.filter(b=>b.ok).reduce((a,b)=
 const planInfo=el('div','mut',pl.length?'Geplant '+f1(pln)+' h · davon erledigt '+f1(dn)+' h':'Aus Aufgaben und Prüfungsterminen kannst du einen Lernplan berechnen.');
 /* Kalender-Import */
 const ci=el('details','para noprint'),cs=el('summary',null,'Kalender importieren (.ics) · Uni '+S.ev.uni.length+' · Privat '+S.ev.privat.length+' Termine');cs.style.cssText='cursor:pointer;font-weight:600';ci.append(cs);
-const cr=el('div','row'),sel=el('select');[['uni','Uni-Stundenplan'],['privat','Privatkalender']].forEach(([v,n])=>{const o=el('option',null,n);o.value=v;sel.append(o)});
+const cr=el('div','row'),sel=el('select');sel.setAttribute('aria-label','Zielkalender für den Import');[['uni','Uni-Stundenplan'],['privat','Privatkalender']].forEach(([v,n])=>{const o=el('option',null,n);o.value=v;sel.append(o)});
 const ff=el('input');ff.type='file';ff.setAttribute('aria-label','Kalenderdateien (.ics)');ff.accept='.ics,text/calendar';ff.multiple=true;
 ff.onchange=async()=>{
  const files=[...ff.files],target=sel.value,prev=S.ev[target];ff.value='';
@@ -3968,7 +3970,7 @@ function lay(r){r.sort((a,b)=>a.s-b.s||b.e-a.e);let cl=[],end=0;const fl=()=>{co
 for(const x of r){if(cl.length&&x.s>=end){fl();cl=[];end=0}cl.push(x);end=Math.max(end,x.e)}if(cl.length)fl()}
 function mapUI(m){if(!S.ev.uni.length)return;const un=presAll().unm,c=el('details','para');c.open=un.length>0&&S.fach.length>0;const sm=el('summary',null,'Uni-Termine zuordnen · '+un.length+' ohne Fach');sm.style.cssText='cursor:pointer;font-weight:600';c.append(sm);
 if(!un.length)c.append(el('div','mut','Alle Uni-Termine sind einem Fach zugeordnet oder ausgeblendet.'));else c.append(el('div','mut','Diese Titel aus deinem Stundenplan passen zu keinem Fach. Weise sie zu (gilt für alle Termine mit diesem Titel) oder blende sie aus.'));
-un.slice(0,40).forEach(u=>{const r=el('div','row'),s=el('select');[['','Fach wählen …'],...S.fach.map(f=>[f.id,f.name]),['-','Ausblenden']].forEach(([v,n])=>{const o=el('option',null,n);o.value=v;s.append(o)});s.onchange=()=>{if(!s.value)return;S.map[u.nt]=s.value;save();draw()};const t=el('span',null,u.t);t.style.flex='1';r.append(t,el('span','mut',u.n+'× · '+f1(u.h)+' h'),s);c.append(r)});
+un.slice(0,40).forEach(u=>{const r=el('div','row'),s=el('select');s.setAttribute('aria-label','Fach für '+u.t);[['','Fach wählen …'],...S.fach.map(f=>[f.id,f.name]),['-','Ausblenden']].forEach(([v,n])=>{const o=el('option',null,n);o.value=v;s.append(o)});s.onchange=()=>{if(!s.value)return;S.map[u.nt]=s.value;save();draw()};const t=el('span',null,u.t);t.style.flex='1';r.append(t,el('span','mut',u.n+'× · '+f1(u.h)+' h'),s);c.append(r)});
 if(Object.keys(S.map).length){const rs=el('button',null,'Alle Zuordnungen zurücksetzen');rs.onclick=()=>{S.map={};save();draw()};c.append(rs)}m.append(c)}
 function tmMode(m){const T=S.timer;if(!T||T.mode===m)return;const n=Date.now();if(T.run&&T.ph==='f')T.acc+=tmFocus(T,n);T.mode=m;T.ph='f';T.t0=n;if(m==='p'){T.pe=n+S.pp.po.f*MIN;T.rem=S.pp.po.f*MIN;T.n=0}S.pp.tmode=m;save();tmRefresh()}
 /* Skripte */
@@ -4593,7 +4595,7 @@ const s1=R.some(x=>x.sem===1)?'1':'';R.forEach(x=>{x.on=!s1||x.sem===1});mh={nam
 function mhUI(m){ini();const c=el('div','para rb-cp'),r=el('div','row'),b=el('label',null,'Modulhandbuch (PDF/HTML)'),f=el('input');b.htmlFor='module-file';f.id='module-file';f.type='file';f.accept='.pdf,.html,.htm,application/pdf,text/html';
 f.onchange=async()=>{if(f.files[0])(/\.pdf$/i.test(f.files[0].name)?mhPdf(f.files[0]):mhParse(await f.files[0].text(),f.files[0].name));f.value=''};r.append(b,f);c.append(r);
 if(!mh)c.append(el('div','mut','Wähle dein Modulhandbuch (PDF oder HTML) aus. Module mit CP, Semester und Inhalten werden erkannt, du wählst vor dem Übernehmen aus.'));
-else{const sems=[...new Set(mh.r.map(x=>x.sem).filter(Boolean))].sort((a,b)=>a-b);c.append(el('b',null,mh.name+' – '+mh.r.length+' Module erkannt'));const fr=el('div','row'),sl=el('select');
+else{const sems=[...new Set(mh.r.map(x=>x.sem).filter(Boolean))].sort((a,b)=>a-b);c.append(el('b',null,mh.name+' – '+mh.r.length+' Module erkannt'));const fr=el('div','row'),sl=el('select');sl.setAttribute('aria-label','Semester');
 [['','Alle Semester'],...sems.map(s=>[String(s),s+'. Semester'])].forEach(([v,n])=>{const o=el('option',null,n);o.value=v;sl.append(o)});sl.value=mh.sem;sl.onchange=()=>{mh.sem=sl.value;mh.r.forEach(x=>{x.on=!mh.sem||String(x.sem)===mh.sem});draw()};fr.append(sl);c.append(fr);
 mh.r.filter(x=>!mh.sem||String(x.sem)===mh.sem).forEach(x=>{const w=el('div','row'),cb=el('input');cb.type='checkbox';cb.checked=x.on;cb.onchange=()=>{x.on=cb.checked};w.append(cb,fi('text',x.name,v=>{x.name=v},null,'min(100%,300px)'),fi('number',x.cp,v=>{x.cp=+v||0},null,'64px'),el('span','mut','CP'+(x.sem?' · '+x.sem+'. Sem.':'')));c.append(w)});
 const ok=el('button','p','Auswahl übernehmen'),no=el('button',null,'Verwerfen'),br=el('div','row');
@@ -7049,6 +7051,7 @@ bootRubrum();
 <script id="rubrum-glass-optics">
 /* Rubrum · Glas-Optik: Kantenbrechung (nur wo gerendert) und Leuchten am Berührungspunkt. Reine Darstellung. */
 (() => {
+  const boxOf = e => { const b = e.borderBoxSize?.[0]; return b ? [b.inlineSize, b.blockSize] : [e.target.offsetWidth, e.target.offsetHeight]; };
   const root = document.documentElement;
   const BARS = 'header,#phone-nav';   // Reader bewusst ohne Glas
   const SURFACES = '#m :is(.para,.skc,.lk-c,.kt,.tkc,.tmc,.rb-card,.rb-faq,.rb-learn-tools,.cal,.wd,.phone-section,.backup-picker):not(:is(.para,.skc,.lk-c,.kt,.tkc,.tmc,.rb-card,.rb-faq,.rb-learn-tools,.cal,.wd,.phone-section,.backup-picker) *),#sb';
@@ -7078,8 +7081,9 @@ bootRubrum();
         `<rect width='${w}' height='${h}' fill='url(#x)'/><rect width='${w}' height='${h}' fill='url(#y)' style='mix-blend-mode:screen'/></svg>`;
       return 'data:image/svg+xml,' + encodeURIComponent(svg);
     }
-    function build(el) {
-      const w = Math.round(el.offsetWidth), h = Math.round(el.offsetHeight);
+    // W/H aus ResizeObserver-Einträgen: kein erzwungenes Layout pro Element (Lesen nach Schreiben im Beobachter-Durchlauf).
+    function build(el, W, H) {
+      const w = Math.round(W ?? el.offsetWidth), h = Math.round(H ?? el.offsetHeight);
       if (!w || !h) return;
       let id = ids.get(el); if (!id) { id = 'rb-lgr-' + (++seq); ids.set(el, id); }
       let f = host.querySelector('#' + id);
@@ -7097,7 +7101,7 @@ bootRubrum();
     window.__rbRefract = build;
     // Aufräumen: Filter von Elementen entfernen, die nicht mehr im Dokument sind (sonst wachsen DOM und Speicher)
     window.__rbRefractDrop = el => { const id = ids.get(el); if (id) { host.querySelector('#' + id)?.remove(); ids.delete(el); } };
-    const ro = new ResizeObserver(entries => { for (const e of entries) build(e.target); });
+    const ro = new ResizeObserver(entries => { for (const e of entries) build(e.target, ...boxOf(e)); });
     const seen = new WeakSet();
     const scan = () => { for (const el of document.querySelectorAll(BARS)) if (!seen.has(el)) { seen.add(el); ro.observe(el); build(el); } };
     const start = () => {
@@ -7112,10 +7116,10 @@ bootRubrum();
   // Scrollen und zu Neuladen der Seite (z. B. beim Öffnen der Dateiauswahl für den Import). Die Blöcke
   // bleiben durchscheinend und am Flächen-Regler; dahinter liegt ohnehin nur der ruhige Hintergrund.
   if (blink && 'ResizeObserver' in window) {
-    const sro = new ResizeObserver(entries => { for (const {target: el} of entries) {
-      const on = el.offsetHeight > 0 && el.offsetHeight <= MAX_BACKDROP;
-      if (on) el.setAttribute('data-lg-backdrop', ''); else el.removeAttribute('data-lg-backdrop');
-      if (on && window.__rbRefract) window.__rbRefract(el);
+    const sro = new ResizeObserver(entries => { for (const entry of entries) {
+      const el = entry.target, [w, h] = boxOf(entry), on = h > 0 && h <= MAX_BACKDROP;
+      if (el.hasAttribute('data-lg-backdrop') !== on) el.toggleAttribute('data-lg-backdrop', on);
+      if (on && window.__rbRefract) window.__rbRefract(el, w, h);
     } });
     const tracked = new Set();
     let pending = 0;

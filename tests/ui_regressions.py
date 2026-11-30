@@ -10,6 +10,8 @@
 7. Speichern: erst nach dem nächsten Bild, gebündelt; sofort beim Verlassen der Seite (pagehide).
 8. Suche: Suchindex wird im Leerlauf vorbereitet (erster Tastendruck ohne Neuaufbau).
 9. Scrollen (Chromium): Blockfilter ruhen während des Scrollens und sind danach wieder vollständig da.
+10. Auswahllisten haben einen zugänglichen Namen (VoiceOver).
+11. Bereichswechsel: kein erzwungenes Layout aus der Glas-Optik, kein Formatierer pro Agenda-Eintrag.
 
 Run with Python, Playwright and a local Chromium (env CHROMIUM).
 """
@@ -187,6 +189,38 @@ def check_scroll_calm(browser, url):
     assert not jump, "Einmaliger Sprung (scrollTo) schaltet die Blockfilter ab"
 
 
+def check_select_names(browser, url):
+    page = browser.new_page(viewport={"width": 393, "height": 852}); page.on("dialog", lambda d: d.accept())
+    page.goto(url); page.wait_for_timeout(800); page.evaluate(ADD_LAW, LAW)
+    page.evaluate("()=>{S.fach.push({id:'fx',name:'Zivilrecht',cp:5,exam:'',log:[]});save()}")
+    missing = []
+    for v in ("week", "learn", "fach", "sum", "skr"):
+        page.evaluate(f"openView('{v}')"); page.wait_for_timeout(200)
+        page.evaluate("document.querySelectorAll('#m details').forEach(d=>d.open=true)")
+        missing += page.evaluate("""v => [...document.querySelectorAll('#m select')].filter(e=>e.getBoundingClientRect().width>0)
+            .filter(e=>!(e.labels?.length||e.getAttribute('aria-label')||e.title)).map(e=>v+': '+e.outerHTML.slice(0,60))""", v)
+    page.close()
+    assert not missing, "Auswahl ohne Namen: " + "; ".join(missing)
+
+
+def check_view_switch_no_forced_layout(browser, url):
+    page = browser.new_page(viewport={"width": 393, "height": 852})
+    page.goto(url); page.wait_for_timeout(800); page.evaluate(ADD_LAW, LAW)
+    page.evaluate("""()=>{const d=new Date();for(let i=0;i<12;i++){const s=new Date(d.getFullYear(),d.getMonth(),d.getDate()+i%5,9+i%6).getTime();(S.ev.mine||(S.ev.mine=[])).push({id:'e'+i,t:'Termin '+i,s,e:s+3600000,k:'p'})}save()}""")
+    page.wait_for_timeout(300)
+    page.evaluate("""()=>{ window.__dirty=false; window.__forced=0; window.__fmt=0;
+      new MutationObserver(()=>{__dirty=true}).observe(document,{subtree:true,childList:true,attributes:true});
+      for(const n of ['offsetWidth','offsetHeight']){const d=Object.getOwnPropertyDescriptor(HTMLElement.prototype,n);
+        Object.defineProperty(HTMLElement.prototype,n,{...d,get(){if(__dirty&&/glass-optics|ResizeObserver/.test(new Error().stack)){__forced++}return d.get.call(this)}})}
+      const F=Intl.DateTimeFormat; Intl.DateTimeFormat=function(...a){__fmt++;return new F(...a)}; Intl.DateTimeFormat.prototype=F.prototype; }""")
+    for v in ("home", "week", "learn", "home", "read", "home"):
+        page.evaluate(f"openView('{v}')"); page.wait_for_timeout(250)
+    forced, fmt = page.evaluate("[__forced,__fmt]")
+    page.close()
+    assert forced == 0, f"Glas-Optik erzwingt Layout ({forced}×)"
+    assert fmt == 0, f"Datumsformatierer pro Eintrag neu erzeugt ({fmt}×)"
+
+
 if __name__ == "__main__":
     root = Path(__file__).resolve().parents[1]
     handler = partial(SimpleHTTPRequestHandler, directory=root)
@@ -204,7 +238,9 @@ if __name__ == "__main__":
                              ("Import älterer Sicherungen", check_legacy_import),
                              ("Speichern nach dem Bild", check_save_after_paint),
                              ("Suchindex im Leerlauf", check_search_warm),
-                             ("Scrollen ohne Blockfilter", check_scroll_calm)):
+                             ("Scrollen ohne Blockfilter", check_scroll_calm),
+                             ("Auswahllisten mit Namen", check_select_names),
+                             ("Bereichswechsel ohne Zwangslayout", check_view_switch_no_forced_layout)):
                 try: fn(browser, url); results.append(f"OK    {name}")
                 except Exception as e: results.append(f"FEHLER {name}: {str(e).splitlines()[0][:160]}")
             browser.close()
