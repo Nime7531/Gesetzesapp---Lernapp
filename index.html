@@ -1891,10 +1891,71 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
   :is(header,#phone-nav) { --lg-halo:color-mix(in srgb,var(--lg-tint) calc(var(--lg-level)*100%),transparent) }
 }
 </style>
+<style id="rubrum-ux">
+  /* =====================================================================
+     Rubrum · UX-Runde (Navigation, Abläufe, Bedienung). Nur Darstellung.
+     ===================================================================== */
+  /* Phase 1 · Logo mit sichtbarer Beschriftung „Start“ (auf allen Seiten, nicht nur auf der Startseite) */
+  #brand-home .rb-current { display:block;font-size:11px;color:color-mix(in srgb,var(--fg) 80%,transparent) }
+  #brand-home[aria-current=page] .rb-current { color:color-mix(in srgb,var(--lk) 45%,var(--fg)) }
+  /* Phase 1 · iPhone: Suche in der Kopfzeile */
+  #phone-search { display:none }
+  .rubrum-phone header { grid-template-columns:minmax(0,1fr) auto auto auto }
+  .rubrum-phone header #phone-search { display:grid;place-items:center;grid-column:2;grid-row:1;position:relative;width:44px;height:44px;min-width:44px;padding:0;margin:0;border-radius:999px;flex:none;min-height:44px;background-color:var(--lg-control);border:1px solid transparent;box-shadow:inset 0 1px 0 color-mix(in srgb,var(--lg-spec-top) 55%,transparent);color:inherit }
+  .rubrum-phone header #timer-nav { grid-column:3 }
+  .rubrum-phone header #gear { grid-column:4 }
+  /* Phase 2 · Geführter Lernplan-Start */
+  #m .rb-plan-steps ol { list-style:none;margin:8px 0 0;padding:0;display:grid;gap:4px }
+  #m .rb-plan-steps li { display:flex;align-items:center;gap:10px;min-height:44px }
+  #m .rb-plan-steps li > button { min-height:44px;text-align:start }
+  #m .rb-plan-steps .rb-step-mark { flex:none;width:22px;height:22px;border-radius:50%;border:1.5px solid var(--bd);display:grid;place-items:center }
+  #m .rb-plan-steps li.done .rb-step-mark { background:var(--lk);border-color:var(--lk) }
+  #m .rb-plan-steps li.done .rb-step-mark::after { content:"";width:9px;height:5px;border:2px solid #fff;border-top:0;border-right:0;transform:translateY(-1px) rotate(-45deg) }
+  #m .rb-plan-steps li.done > button { color:var(--mut);text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--mut) 60%,transparent) }
+  #m .rb-plan-steps .rb-step-final { color:var(--mut) }
+  #m .rb-plan-steps .rb-plan-steps-hide { min-height:44px;background:none;border:0;color:var(--lk);padding:0 4px }
+  /* Phase 2 · Lernen in Abschnitten */
+  #m .rb-learn-sections { display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px }
+  #m .rb-learn-sections button { min-height:44px;padding:0 16px;border-radius:999px;background-color:var(--lg-control);border:1px solid transparent;font-weight:600 }
+  #m .rb-learn-sections button[aria-pressed=true] { background-color:var(--lg-selected);border-color:var(--rb-selection-edge,transparent) }
+  #m [data-learn-section][hidden], #m .tkc[hidden] { display:none !important }
+  #m .rb-learn-sections { display:grid;grid-auto-flow:column;grid-auto-columns:1fr;flex-wrap:nowrap }
+  #m .rb-learn-sections button { padding:0 10px;white-space:nowrap }
+  #m .rb-more-tasks { min-height:44px;margin-top:8px;background:none;border:0;color:var(--lk);font-weight:600;padding:0 4px }
+  /* Phase 3 · Leerer Zustand mit Handlung; Texteingabe-Dialog */
+  #m .kt .rb-tile-action { display:block;min-height:44px;margin-top:4px;padding:0;background:none;border:0;color:var(--lk);font-weight:600;text-align:start }
+  dialog.rb-confirm form > input { display:block;width:100%;min-height:44px;margin:4px 0 12px;box-sizing:border-box }
+  /* Phase 4 · Tippziele ≥ 44 pt. Kontrollkästchen: sichtbar 22 pt, Trefferfläche 44 pt über einen transparenten Rand */
+  :is(#m,dialog,.pop) input[type=checkbox] {
+    -webkit-appearance:none;appearance:none;flex:none;box-sizing:border-box;inline-size:44px;block-size:44px;margin:-11px -6px -11px -11px;
+    border:11px solid transparent;border-radius:17px;background-clip:padding-box;background-color:var(--card);
+    box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--fg) 38%,transparent);cursor:pointer;vertical-align:middle;
+    background-repeat:no-repeat;background-position:center;background-size:14px 14px }
+  :is(#m,dialog,.pop) input[type=checkbox]:checked {
+    background-color:var(--lk);box-shadow:none;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M2.5 7.4 5.6 10.4 11.5 3.8' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") }
+  :is(#m,dialog,.pop) input[type=checkbox]:disabled { opacity:.45;cursor:default }
+  :is(#m,dialog,.pop) input[type=checkbox]:focus-visible { outline:2px solid var(--rb-focus,var(--lk));outline-offset:-10px }
+  @media (prefers-contrast:more) { :is(#m,dialog,.pop) input[type=checkbox] { box-shadow:inset 0 0 0 2px var(--fg) } }
+  /* Fundstellen in „Markierungen“ und Links: volle Zeilenhöhe als Trefferfläche */
+  #m a.mark-link { display:inline-flex;align-items:center;min-block-size:44px;min-inline-size:44px;margin-inline-end:4px }
+  #m .lk-c a[href] { display:inline-flex;align-items:center;min-block-size:44px }
+  #m :is(input[type=search],input[type=text],input:not([type]),select,.rb-norm-find) { min-block-size:44px }
+  /* Gestalteter Dateiknopf; das Browser-Feld bleibt unsichtbar im DOM */
+  #m input[type=file].rb-file-native { position:absolute !important;inline-size:1px !important;block-size:1px !important;max-inline-size:1px !important;max-block-size:1px !important;min-inline-size:0 !important;padding:0 !important;border:0 !important;opacity:0 !important;pointer-events:none;overflow:hidden;clip-path:inset(50%) }
+  #m .rb-file-button { min-height:44px;padding:0 16px;border-radius:999px;font-weight:600 }
+  #m .rb-file-status { align-self:center;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-inline-size:60% }
+  /* Phase 4 · Tastenkürzel-Übersicht */
+  dialog.rb-keys { max-inline-size:min(92vw,460px) }
+  dialog.rb-keys dl { display:grid;grid-template-columns:auto 1fr;gap:10px 16px;margin:8px 0 16px }
+  dialog.rb-keys dt { font-weight:650;white-space:nowrap }
+  dialog.rb-keys dd { margin:0 }
+  dialog.rb-keys kbd { font:inherit;padding:2px 7px;border-radius:7px;background:var(--lg-control);border:1px solid var(--bd) }
+</style>
 </head><body>
 <header>
 <a href="#start" class="brand" id="brand-home" aria-label="Rubrum – Startseite"><img id="brand-icon" alt="" width="30" height="30"><strong class="rb-brand-name">Rubrum<small class="rb-current" aria-hidden="true">Start</small></strong></a>
-<nav class="seg" aria-label="Arbeitsbereiche"><a id="vr" href="#lesen">Gesetze</a><a id="vs" href="#markierungen">Markierungen</a><a id="vl" href="#lernen">Lernen</a><a id="vk" href="#skripte">Skripte</a><a id="vw" href="#woche">Planer</a><a id="vf" href="#faecher">Fächer</a><a id="vn" href="#links">Links</a></nav>
+<nav class="seg" aria-label="Arbeitsbereiche"><a id="vk" href="#skripte">Skripte</a><a id="vr" href="#lesen">Gesetze</a><a id="vw" href="#woche">Planer</a><a id="vl" href="#lernen">Lernen</a><a id="vs" href="#markierungen">Markierungen</a><a id="vf" href="#faecher">Fächer</a><a id="vn" href="#links">Links</a></nav>
 <input type="search" aria-label="Gesetze durchsuchen" id="q" placeholder="Suchen: § 15, Stichwort …">
 <button id="timer-nav" aria-label="Timer öffnen" title="Timer öffnen"><span class="timer-icon" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 2M9.5 2.5h5M12 2.5v3.5"/></svg></span><span class="timer-label">Timer</span></button>
 <button id="gear" aria-label="Einstellungen" title="Einstellungen"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg></button>
@@ -2839,7 +2900,7 @@ const c=el('div','lk-c'),t=el('div'),a=linkAnchor(x);
 const line=el('div','rb-link-line');line.append(rbLinkIcon(x),a);t.append(line,el('div','u',x.url));if(x.note)t.append(el('div','n',x.note));
 const ac=el('div','lk-a'),e=el('button',null,'✎'),d=el('button',null,'🗑');e.title='Bearbeiten';d.title='Löschen';e.setAttribute('aria-label','Link bearbeiten: '+x.title);d.setAttribute('aria-label','Link löschen: '+x.title);
 e.onclick=()=>{ed={id:x.id};form();scrollTo(0,0)};
-d.onclick=async()=>{if(await rbConfirm('Link „'+x.title+'“ löschen?','Löschen')){L.splice(L.indexOf(x),1);save();list()}};
+d.onclick=async()=>{if(await rbConfirm('Link „'+x.title+'“ löschen?','Löschen')){const s0=S,at=L.indexOf(x);L.splice(at,1);save();list();toast('Link gelöscht.',()=>{if(S!==s0||S.links!==L||L.includes(x))return;L.splice(Math.max(0,at),0,x);save();draw()})}};
 ac.append(e,d);c.append(t,ac);g.append(c)});ls.append(g)})}
 list();if(ed)form()}
 paint()}
@@ -2927,7 +2988,6 @@ function rbHome(m){ini();const fresh=!(S.fach.length||S.laws.length||S.scripts.l
  const faq=el('section','rb-faq');faq.id='rubrum-faq';faq.tabIndex=-1;faq.append(el('h2',null,'Häufige Fragen'));for(const [section,rows] of rbFaq){faq.append(el('h3',null,section));for(const [question,answer] of rows){const d=el('details');d.append(el('summary',null,question),el('p',null,answer));faq.append(d)}}
  home.append(hero);
  if(!fresh){
-   phoneHome(home);
    const last=savedReadingView(normSessionKey),found=last&&inkNorm(last);
    const script=[...S.scripts].filter(s=>s.opened).sort((a,b)=>b.opened-a.opened)[0];
    if(found||script){
@@ -2936,6 +2996,7 @@ function rbHome(m){ini();const fresh=!(S.fach.length||S.laws.length||S.scripts.l
      if(script)section.append(inkButton(script.name+' · Seite '+(script.last||1),()=>openScriptPage(script.id,script.last||1)));
      home.append(section);
    }
+   phoneHome(home);
  }
  home.append(el('h2',null,'Arbeitsbereiche'),grid,faq);m.append(home);
 }
@@ -3396,10 +3457,10 @@ try{const start=JSON.stringify(S),mark=localMark();
 const guard=()=>{checkStorageRevision();if(JSON.stringify(S)!==start||localMark()!==mark||closeReader)throw Error('Die lokalen Daten wurden während des Imports geändert. Bitte erneut versuchen.');};
 const o=await readBackup(f,n=>{$('#me').textContent='JSON-Backup wird gelesen · '+n+' %'});if(merge){if(broken!==null)throw Error('Zuerst den defekten Browserstand sichern und einen gültigen Stand wiederherstellen.');
 const current=new Map(S.laws.map(l=>[l.id,l]));const overlap=o.laws.filter(l=>current.has(l.id)).length;
-if(!confirm('Nur Gesetze und ihre Markierungen übernehmen?'+(overlap?' '+overlap+' bestehende Gesetz(e) samt Markierungen werden ersetzt.':'')+' Kalender, Lernplan und Skripte werden dabei nicht übernommen.')){$('#me').textContent='Import abgebrochen.';return}
+if(!await rbConfirm('Nur Gesetze und ihre Markierungen übernehmen?'+(overlap?' '+overlap+' bestehende Gesetz(e) samt Markierungen werden ersetzt.':'')+' Kalender, Lernplan und Skripte werden dabei nicht übernommen.')){$('#me').textContent='Import abgebrochen.';return}
 for(const l of o.laws)current.set(l.id,l);const next={...S,laws:[...current.values()],marks:{...S.marks}};for(const l of o.laws)next.marks[l.id]=o.marks[l.id]||{};
 if(o.cn)next.cn=o.cn;await store(next,guard);S=next;
-}else{if(!confirm('Aktuellen App-Datenstand ersetzen? Vorher bei Bedarf einen Vollexport erstellen.')){$('#me').textContent='Import abgebrochen.';return}if(!await replaceData(o,guard)){$('#me').textContent='Import abgebrochen.';return}}
+}else{if(!await rbConfirm('Aktuellen App-Datenstand ersetzen? Vorher bei Bedarf einen Vollexport erstellen.','Ersetzen')){$('#me').textContent='Import abgebrochen.';return}if(!await replaceData(o,guard)){$('#me').textContent='Import abgebrochen.';return}}
 $('#xf').value='';resetAfterImport();fsave();setDataBusy(false);closeDialog('#md');toast(merge?'Gesetze importiert.':'Datenstand wiederhergestellt.');
 }catch(x){$('#me').textContent='Import nicht durchgeführt: '+(x?.message||'Unbekannter Fehler')}finally{setDataBusy(false)}};
 function resetAfterImport(){
@@ -3426,7 +3487,7 @@ if(!n||!ps.length){$('#me').textContent='Bitte Name eingeben und Text mit Zeilen
 const id='l'+uid();S.laws.push(pendLaw?{id,name:n,title:pendLaw.title,src:'xml',paras:ps}:{id,name:n,paras:ps});pendLaw=null;cur=id;view='read';normFocus=null;lawListStart=null;q='';lim=60;$('#q').value='';
 missingFundstelle=false;save();closeDialog('#md');draw();focusNorm(null)};
 
-$('#q').placeholder='§, Art., Gesetz oder Begriff …';
+$('#q').placeholder='Norm oder Begriff …';
 $('#q').oninput=e=>{q=e.target.value.trim();lawResults=0;view='read';draw();scrollTo(0,0)};
 $('#q').onkeydown=e=>{if(e.key==='Enter'&&q){e.preventDefault();const hit=lawMatches(law(),q)[lawResults];if(hit){$('#q').blur();go(hit.l.id,hit.p.key)}}};
 const ST=['○ neu','◐ unsicher','● sitzt'];let deck=[],di=0,shown=false,all=false,deckLaw=null;
@@ -3801,6 +3862,27 @@ if(P.lunch){const l=new Date(day);l.setHours(12,0,0,0);bz.push([l.getTime(),l.ge
 const relevant=bz.filter(([s,e])=>e>s0&&s<B).sort((x,y)=>x[0]-y[0]),fr=[];
 let t=s0;for(const[x,y]of relevant){if(x>t)fr.push([t,x]);t=Math.max(t,y)}if(t<B)fr.push([t,B]);
 return fr.filter(f=>f[1]-f[0]>=45*MIN)}
+/* Geführter Lernplan-Start: zeigt, was „Plan berechnen“ noch braucht (gleiche Bedingungen wie mkPlan). Nur Anzeige aus S. */
+function planSteps(){
+  const today=ymd(new Date()),exams=S.fach.filter(f=>f.exam&&!f.pass&&!f.prax&&f.exam>today);
+  const tasks=S.tasks.filter(t=>!t.done&&Math.max(0,(+t.h||0)-(t.spent||0))>=.25);
+  return {ready:tasks.length>0||exams.some(f=>rbSoll(f)-ist(f)>=.25),steps:[
+    ['Fach anlegen',S.fach.length>0,()=>openView('fach')],
+    ['Klausurdatum eintragen',exams.length>0,()=>openView('fach')],
+    ['Aufgabe mit Aufwand anlegen',tasks.length>0,()=>openPlannerTasks()]]};
+}
+function planChecklist(){
+  let hidden=false;try{hidden=localStorage.getItem('rubrum.planSteps.hidden')==='1'}catch{}
+  const {ready,steps}=planSteps();if(ready||hidden)return null;
+  const box=el('section','para rb-plan-steps'),h=el('h2',null,'So entsteht dein Lernplan'),list=el('ol'),hide=el('button','rb-plan-steps-hide','Ausblenden');
+  h.id='rb-plan-steps-title';box.setAttribute('aria-labelledby',h.id);hide.type='button';
+  hide.onclick=()=>{try{localStorage.setItem('rubrum.planSteps.hidden','1')}catch{}draw()};
+  for(const [label,done,open] of steps){const li=el('li',done?'done':null),b=el('button',null,label);b.type='button';b.onclick=open;if(done)b.setAttribute('aria-label',label+', erledigt');li.append(el('span','rb-step-mark'),b);list.append(li)}
+  const last=el('li','rb-step-final');last.append(el('span','rb-step-mark'),el('span',null,'Plan berechnen: Rubrum verteilt Lernblöcke auf freie Zeiten'));list.append(last);
+  const head=el('div','phone-heading');head.append(h,hide);
+  box.append(head,el('p','mut','Für einen Plan braucht Rubrum ein Klausurdatum oder eine offene Aufgabe mit geschätztem Aufwand.'),list);
+  return box;
+}
 function mkPlan(){ini();const w0=mon0(wk),k=ymd(w0),n=Date.now(),n15=Math.ceil(n/(15*MIN))*15*MIN,P=S.pp,W0=w0.getTime(),W1=mon0(wk+1).getTime(),out=(S.plan[k]||[]).filter(b=>b.ok||b.s<n),items=[];
 S.tasks.filter(t=>!t.done).forEach(t=>{const rem=Math.max(0,t.h-(t.spent||0))*60;if(rem<15)return;const due=t.due?new Date(t.due+'T23:59').getTime():1/0,wl=Math.max(1,Math.ceil((due-W0)/(7*D1)));items.push({f:t.f,tid:t.id,l:t.title,need:wl===1||!isFinite(due)?rem:Math.ceil(rem/wl/15)*15,key:due,until:due<W0?1/0:due,tk:1})});
 S.fach.forEach(f=>{if(!f.exam||f.pass||f.prax)return;const ex=new Date(f.exam+'T00:00').getTime(),rem=(rbSoll(f)-ist(f))*60;if(rem<15||ex<=W0)return;const wl=Math.max(1,Math.ceil((ex-W0)/(7*D1)));items.push({f:f.id,l:'Lernen: '+f.name,need:Math.ceil(rem/wl/15)*15,key:ex,until:ex})});
@@ -3894,7 +3976,8 @@ ff.onchange=async()=>{
   const {cancelled,hasMaster,unknownTz}=parsed.info;
   if(!all.size&&!(hasMaster&&cancelled))throw Error(cancelled?'Bitte die Kalenderdatei mit der zugehörigen Serie zusammen mit der Absage auswählen.':'Keine importierbaren Termine im betrachteten Zeitraum.');
   if(S.ev[target]!==prev)throw Error('Datenstand inzwischen geändert.');
-  if(prev.length&&!confirm('Vorhandene Termine dieser Quelle durch '+all.size+' neue Termine ersetzen?'))return;
+  if(prev.length&&!await rbConfirm('Vorhandene Termine dieser Quelle durch '+all.size+' neue Termine ersetzen?','Ersetzen'))return;
+  if(S.ev[target]!==prev)throw Error('Datenstand inzwischen geändert.');
   S.ev[target]=[...all.values()];save();draw();
   toast(all.size+' Termine importiert'+(cancelled?' · '+cancelled+' abgesagt':'')+(unknownTz.length?' · Unbekannte Zeitzone '+unknownTz.join(', ')+': Gerätezeit verwendet, bitte prüfen':''));
  }catch(e){toast('Kalenderimport nicht durchgeführt: '+e.message)}finally{ff.disabled=false}
@@ -3922,7 +4005,7 @@ ar.append(tt0,fsl,du,hh,el('span','mut','h'),ab);tp.append(ar)}
 [...S.tasks].sort((a,b)=>(a.done-b.done)||(a.due||'9').localeCompare(b.due||'9')).forEach(t=>{const x=el('div','row sticky-target task-row'),c=el('input');c.setAttribute('aria-label','Erledigt: '+t.title);x.id='task-'+t.id;x.tabIndex=-1;c.type='checkbox';c.checked=t.done;c.onchange=()=>{t.done=c.checked;save();draw()};
 const od=!t.done&&t.due&&t.due<ymd(new Date()),ti2=el('span',null,t.title);ti2.style.cssText='flex:1;min-width:140px'+(t.done?';text-decoration:line-through;opacity:.55':'');
 const mt=el('span','mut',fn(t.f)+' · '+(t.due?t.due.split('-').reverse().join('.'):'ohne Frist')+' · '+f1(t.spent||0)+'/'+f1(t.h)+' h');if(od)mt.prepend('Überfällig · ');if(t.done)mt.prepend('Erledigt · ');
-const rm=el('button',null,'×');rm.style.cssText='padding:0 8px;background:transparent;color:var(--mut)';rm.setAttribute('aria-label','Aufgabe löschen: '+t.title);rm.onclick=async()=>{if(!await rbConfirm('Aufgabe „'+t.title+'“ löschen?','Löschen'))return;S.tasks=S.tasks.filter(z=>z!==t);save();draw()};x.append(c,ti2,mt,scriptButton(t),rm);tp.append(x)});
+const rm=el('button',null,'×');rm.style.cssText='padding:0 8px;background:transparent;color:var(--mut)';rm.setAttribute('aria-label','Aufgabe löschen: '+t.title);rm.onclick=async()=>{if(!await rbConfirm('Aufgabe „'+t.title+'“ löschen?','Löschen'))return;const s0=S,at=S.tasks.indexOf(t);S.tasks=S.tasks.filter(z=>z!==t);save();draw();toast('Aufgabe gelöscht.',()=>{if(S!==s0||S.tasks.includes(t))return;S.tasks.splice(Math.max(0,at),0,t);save();draw()})};x.append(c,ti2,mt,scriptButton(t),rm);tp.append(x)});
 reflowWeek=()=>{
   // Keep the actual form nodes, their input values and pending file selections on rotation.
   const focused=document.activeElement,inForm=[tp,ci,st].some(node=>node.contains(focused));
@@ -3932,7 +4015,7 @@ reflowWeek=()=>{
     phoneWeekUI(m,{w0,w6,k,pl,pv,nx,tb,pb,tp,ci,st});
   }else{
     top.append(pv,ti,nx,tb,nt,pb);
-    m.append(el('h1','area-heading',areaName('week')),top,planInfo,calEl(w0,pl,k),tp,ci,st);
+    m.append(el('h1','area-heading',areaName('week')),top,planInfo,...[planChecklist()].filter(Boolean),calEl(w0,pl,k),tp,ci,st);
   }
   if(focused!==document.body&&m.contains(focused))focused.focus({preventScroll:true});
 };
@@ -3960,7 +4043,7 @@ const ab=el('button','p','＋ Stunden eintragen');ab.onclick=()=>{const v=readSt
   save();draw()
 };q.append(rm);hours.append(q)});
 const sk=el('button',null,'Skripte ('+S.scripts.filter(x=>x.f===f.id).length+')');sk.style.cssText='margin-top:8px;margin-right:8px';sk.onclick=()=>{skf=f.id;view='skr';draw()};c.append(sk);
-const dx=el('button',null,'Fach löschen');dx.style.cssText='margin-top:8px;background:transparent;color:var(--mut)';dx.onclick=async()=>{if(await rbConfirm('Fach „'+f.name+'“ mit Stunden löschen? Aufgaben bleiben erhalten.','Löschen')){S.fach=S.fach.filter(z=>z!==f);save();draw()}};c.append(dx);fg.append(c)});
+const dx=el('button',null,'Fach löschen');dx.style.cssText='margin-top:8px;background:transparent;color:var(--mut)';dx.onclick=async()=>{if(await rbConfirm('Fach „'+f.name+'“ mit Stunden löschen? Aufgaben bleiben erhalten.','Löschen')){const s0=S,at=S.fach.indexOf(f);S.fach=S.fach.filter(z=>z!==f);save();draw();toast('Fach gelöscht.',()=>{if(S!==s0||S.fach.includes(f))return;S.fach.splice(Math.max(0,at),0,f);save();draw()})}};c.append(dx);fg.append(c)});
 const ad=el('div','para'),ab2=inkButton(subjectLabel()+' hinzufügen',beginSubject);ab2.classList.add('p');
 const dt=el('details'),sm=el('summary','mut','Mehrere Fächer einfügen (aus dem Modulhandbuch)');sm.style.cursor='pointer';const bt=el('textarea');bt.rows=5;bt.placeholder='Eine Zeile pro Fach: Name; CP; Klausurdatum (TT.MM.JJJJ)\nz. B. Einkommensteuerrecht; 6; 12.02.2027';bt.style.cssText='width:100%;box-sizing:border-box;margin-top:8px';
 const bb=el('button',null,'Einfügen');bb.onclick=()=>{bt.value.split('\n').forEach(l=>{const[n,cp,d]=l.split(/[;\t]/).map(x=>x.trim());if(!n)return;const mm=(d||'').match(/(\d{1,2})\.(\d{1,2})\.(\d{4})/);S.fach.push({id:uid(),name:n,cp:+cp||5,exam:mm?mm[3]+'-'+pad(+mm[2])+'-'+pad(+mm[1]):'',log:[]})});save();draw()};
@@ -4080,7 +4163,7 @@ function card(s){const c=el('div','skc'),im=el('button','skt','PDF');im.id='scri
 const t=inkButton(s.name,()=>skOpen(s.id));t.className='skn script-title';t.title=s.name;
 const sl=el('select');sl.setAttribute('aria-label','Fach für '+s.name);[['','Ohne Fach'],...S.fach.map(f=>[f.id,f.name])].forEach(([v,n])=>{const o=el('option',null,n);o.value=v;sl.append(o)});sl.value=nof(s)?'':s.f;sl.onchange=()=>{s.f=sl.value;save();rg()};
 const rn=el('button',null,'✎'),dl=el('button',null,'🗑'),ar=el('div','row');ar.style.margin=0;[rn,dl].forEach(b=>b.style.cssText='padding:3px 10px;font-size:13px');
-rn.title='Umbenennen';dl.title='Löschen';rn.setAttribute('aria-label','Skript umbenennen: '+s.name);dl.setAttribute('aria-label','Skript löschen: '+s.name);rn.onclick=()=>{const v=prompt('Name des Skripts',s.name);if(v&&v.trim()){s.name=v.trim();save();rg()}};
+rn.title='Umbenennen';dl.title='Löschen';rn.setAttribute('aria-label','Skript umbenennen: '+s.name);dl.setAttribute('aria-label','Skript löschen: '+s.name);rn.onclick=async()=>{const v=await rbPrompt('Name des Skripts',s.name,'Umbenennen');if(v&&v.trim()&&S.scripts.includes(s)){s.name=v.trim();save();rg()}};
 dl.onclick=async()=>{if(dataBusy||scriptBusy||broken!==null)return;if(!await rbConfirm('Skript „'+s.name+'“ löschen?','Löschen')||dataBusy||scriptBusy)return;scriptBusy=true;try{const before=JSON.stringify(S),next={...S,scripts:S.scripts.filter(z=>z!==s)};await store(next,()=>{if(JSON.stringify(S)!==before)throw Error('Lokaler Stand inzwischen geändert.')});S=next;fsave();draw();await flushInk(s.id).catch(e=>{console.error('Rubrum: Anmerkungen nicht gespeichert',e);toast('Anmerkungen konnten nicht gespeichert werden. Bitte einen Vollexport erstellen.')});await dbRun(dbName,'f','readwrite',st=>deleteScriptRecords(st,s.id));inkPending.delete(s.id);thumbnails.delete(s.id)}catch(e){toast('Skript konnte nicht vollständig gelöscht werden.')}finally{scriptBusy=false}};
 ar.append(rn,dl);c.append(im,t,el('div','mut',s.pages+' S. · '+fmtB(s.size)+((s.bm||[]).length?' · ★ '+s.bm.length:'')),bar((s.last||1)/s.pages*100),el('div','mut',s.opened?'Seite '+s.last+' von '+s.pages:'Noch nicht geöffnet'),sl,ar);return c}
 function rg(){chips.replaceChildren();gw.replaceChildren();
@@ -4485,7 +4568,7 @@ else{updateBlock(o.ref,{s,e,ok:ck.checked});reloc(o.ref,o.wk)}
 save();draw()};
 cl.onclick=()=>{p.remove();document.querySelectorAll('.ev2.new').forEach(x=>x.remove());if(source?.isConnected)source.focus({preventScroll:true})};
 if(!ro)br.append(sv);br.append(cl);
-if(o.mode==='mine'||bl){const dl=el('button','rb-text-danger','Löschen');dl.onclick=async()=>{if(!await rbConfirm('„'+(o.t||'Termin')+'“ löschen?','Löschen'))return;if(bl){updateBlock(o.ref,{ok:false});S.plan[o.wk]=(S.plan[o.wk]||[]).filter(z=>z!==o.ref)}else S.ev.mine=S.ev.mine.filter(z=>z!==o.ref);save();draw()};br.append(dl)}
+if(o.mode==='mine'||bl){const dl=el('button','rb-text-danger','Löschen');dl.onclick=async()=>{if(!await rbConfirm('„'+(o.t||'Termin')+'“ löschen?','Löschen'))return;if(bl){updateBlock(o.ref,{ok:false});S.plan[o.wk]=(S.plan[o.wk]||[]).filter(z=>z!==o.ref)}else{const s0=S,ev=o.ref,at=S.ev.mine.indexOf(ev);S.ev.mine=S.ev.mine.filter(z=>z!==ev);toast('Termin gelöscht.',()=>{if(S!==s0||S.ev.mine.includes(ev))return;S.ev.mine.splice(Math.max(0,at),0,ev);save();draw()})}save();draw()};br.append(dl)}
 const linked=bl&&S.tasks.find(t=>t.id===o.ref.tid)?.scriptPage;if(linked)br.append(linkedScriptButton(linked));
 p.append(br);if(ro)p.append(el('div','mut','Importierte Termine ändern sich über den Kalender-Import.'));
 ti.onkeydown=e=>{if(e.key==='Enter'&&!ro)sv.click();};p.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();cl.click()}});
@@ -4632,7 +4715,7 @@ const dueL=d=>{const now=new Date(),due=Date.parse(d+'T00:00Z');if(!Number.isFin
 const n=(due-Date.UTC(now.getFullYear(),now.getMonth(),now.getDate()))/D1;return n<0?['überfällig','#FF3B30']:n===0?['heute','#FF9500']:n===1?['morgen','#FF9500']:['in '+n+' Tagen','']};
 function rbLearnPref(key){try{return localStorage.getItem('rubrum.learn.'+key)==='1'}catch{return key==='timer'}}
 let rbVisualTimer=rbLearnPref('timer'),rbVisualStats=rbLearnPref('stats');
-function rbLearnSwitch(key,current){const b=el('button','rb-visual-switch',current?'Zahlenansicht':'Grafische Ansicht');b.type='button';b.dataset.timerAction='visual-'+key;b.setAttribute('aria-label',(key==='timer'?'Timer':'Lernübersicht')+': '+b.textContent);b.onclick=()=>{if(key==='timer')rbVisualTimer=!rbVisualTimer;else rbVisualStats=!rbVisualStats;try{localStorage.setItem('rubrum.learn.'+key,(key==='timer'?rbVisualTimer:rbVisualStats)?'1':'0')}catch{}if(key==='timer')tmRefresh();else draw()};return b}
+function rbLearnSwitch(key,current){const b=el('button','rb-visual-switch',key==='timer'?(current?'Timer als Zahl':'Timer als Ring'):(current?'Lernzeit als Zahlen':'Lernzeit als Grafik'));b.type='button';b.dataset.timerAction='visual-'+key;b.setAttribute('aria-label',b.textContent);b.onclick=()=>{if(key==='timer')rbVisualTimer=!rbVisualTimer;else rbVisualStats=!rbVisualStats;try{localStorage.setItem('rubrum.learn.'+key,(key==='timer'?rbVisualTimer:rbVisualStats)?'1':'0')}catch{}if(key==='timer')tmRefresh();else draw()};return b}
 function timerStartRow(){
  const row=el('div','row');let subject=S.fach[0]?.id||'';
  if(S.fach.length)row.append(fsel(subject,value=>{subject=value}));
@@ -4700,7 +4783,7 @@ nx=S.fach.filter(f=>f.exam&&f.exam>=tdk).sort((a,b)=>a.exam.localeCompare(b.exam
 const overview=el('section','para learn-overview'),heading=el('div','rb-learn-heading');heading.append(el('strong',null,'Lernübersicht'),rbLearnSwitch('stats',rbVisualStats));overview.append(heading);
 const st=el('div','stats');const stat=(value,label)=>{const cell=el('div','kt');cell.append(el('b',null,value),el('div','mut',label));st.append(cell)};
 if(rbVisualStats){const days=Array.from({length:7},(_,i)=>{const d=mon0(0);d.setDate(d.getDate()+i);return ymd(d)}),daily=days.map(d=>logs.filter(x=>x.d===d).reduce((sum,x)=>sum+x.h,0));st.append(rbWeekChart(days,daily,plH,tdk))}else{stat(f1(tdH)+' h','Heute gelernt');stat(f1(wkH)+(plH?' / '+f1(plH):'')+' h','Diese Woche gebucht / geplant')}
-stat(open.length+(od?' · '+od+' überfällig':''),'Offene Aufgaben');stat(nx?Math.ceil((new Date(nx.exam+'T08:00')-now)/D1)+' Tage':'–',nx?'bis '+nx.name:'Nächste Klausur');overview.append(st);m.append(overview);
+stat(open.length+(od?' · '+od+' überfällig':''),'Offene Aufgaben');stat(nx?Math.ceil((new Date(nx.exam+'T08:00')-now)/D1)+' Tage':'Keine',nx?'bis '+nx.name:'Klausur geplant');if(!nx){const add=el('button','rb-tile-action','Klausur eintragen');add.type='button';add.onclick=()=>openView('fach');st.lastElementChild.append(add)}overview.append(st);m.append(overview);
 const tc=el('section','para tmc'),th=el('div','rb-learn-heading');th.append(el('strong',null,'Fokustimer'),rbLearnSwitch('timer',rbVisualTimer));tc.append(th);
 if(T){tc.append(el('div','mut',(T.mode==='p'?'Pomodoro':'Timer')+' · '+fn(T.f)),el('b',null,T.l));if(rbVisualTimer){const duration=T.mode==='p'?Math.max(1,(T.ph==='f'?P.po.f:(T.n%4===0?P.po.l:P.po.b))*MIN):H1;const used=T.mode==='p'?duration-(T.run?Math.max(0,T.pe-Date.now()):T.rem):tmWork(T)%H1;const face=el('div','timer-ring');rbRing(face,Math.max(0,Math.min(100,used/duration*100))+'%');face.append(el('div','rb-timer-face'));face.firstChild.append(el('div','tmv big'),el('small','mut',T.mode==='p'?(T.ph==='f'?'Fokus':'Pause'):'Lernzeit'));tc.append(face)}else tc.append(el('div','tmv big rb-timer-number'));if(T.mode==='p')tc.append(el('div','mut','Pomodoro '+(T.n+1)+' · der Rhythmus läuft, bis du buchst'));
 const r=el('div','row'),pb=el('button','p',T.run?'⏸ Pause':'▶ Weiter'),bk=el('button',null,'Buchen & beenden'),ds=el('button',null,'Verwerfen');pb.onclick=tmToggle;bk.onclick=()=>tmBook(false);ds.onclick=async()=>{if(await rbConfirm('Timer verwerfen? Die Zeit wird nicht gebucht.','Verwerfen')){S.timer=null;save();draw()}};r.append(pb,bk);if(T.tid){const dn=el('button',null,'✓ Aufgabe erledigt');dn.onclick=()=>tmBook(true);r.append(dn)}r.append(ds);const sg2=el('div','seg');[['n','Normal'],['p','Pomodoro']].forEach(([v,n])=>{const b=el('button',T.mode===v?'on':null,n);b.onclick=()=>tmMode(v);sg2.append(b)});tc.append(sg2,r);setTimeout(tmTick,0)}
@@ -4734,7 +4817,7 @@ try{if(!open&&fh&&fstat==='ok'){connecting=false;await fwrite();return}
 const handle=open?(await showOpenFilePicker({types:FT}))[0]:fh||await showSaveFilePicker({suggestedName:'gesetze-daten.json',types:FT});
 if(await handle.requestPermission({mode:'readwrite'})!=='granted')throw Error('Schreibberechtigung fehlt.');
 const raw=await (await handle.getFile()).text();await writes;if(state!==JSON.stringify(S))throw Error('Der App-Datenstand wurde inzwischen geändert.');
-if(raw.trim()){const next=validateData(JSON.parse(raw));if(!confirm('„'+handle.name+'“ laden und den aktuellen Stand ersetzen?'))return;if(!await replaceData(next))return;resetAfterImport()}
+if(raw.trim()){const next=validateData(JSON.parse(raw));if(!await rbConfirm('„'+handle.name+'“ laden und den aktuellen Stand ersetzen?','Ersetzen'))return;if(state!==JSON.stringify(S))throw Error('Der App-Datenstand wurde inzwischen geändert.');if(!await replaceData(next))return;resetAfterImport()}
 else if(open||handle===fh)throw Error('Die gewählte Datei ist leer.');
 else if(broken!==null)throw Error('Bitte zuerst den beschädigten Browserstand sichern und wiederherstellen.');
 clearTimeout(ft);fh=handle;fileRevision=raw;fstat='ok';connecting=false;fui();if(!raw.trim())await fwrite();
@@ -4885,11 +4968,17 @@ for(const [target,path] of [...rbAreas.filter(([id])=>phoneButtons[id]).map(([id
   const icon=rbIcon(path).querySelector('svg');icon.classList.add('phone-nav-icon');
   icon.setAttribute('aria-hidden','true');icon.setAttribute('focusable','false');target.prepend(icon);
 }
+phoneArea('home','Start',phoneMenu);
 phoneArea('sum','Markierungen',phoneMenu);
 phoneArea('fach','Fächer',phoneMenu);
 phoneArea('links','Links',phoneMenu);
 phoneMenu.append(inkButton('Aufgaben',()=>{phoneMore.open=false;openPlannerTasks()}));
 phoneMenu.append(inkButton('Datensicherung',()=>{phoneMore.open=false;phoneSummary.focus();modal('bk')}));
+/* iPhone: Gesetzessuche dauerhaft in der Kopfzeile (iPad hat dort das Suchfeld). Dieselbe Suche wie „Gesetze durchsuchen“ in der Normleiste. */
+const phoneSearch=el('button');phoneSearch.id='phone-search';phoneSearch.type='button';phoneSearch.title='Gesetze durchsuchen';phoneSearch.setAttribute('aria-label','Gesetze durchsuchen');
+phoneSearch.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.6-4.6"/></svg>';
+phoneSearch.onclick=()=>{if(!S.laws.length){openView('read');return}inkLawPicker(null,ref=>requestAnimationFrame(()=>go(ref.law,ref.key)),document.body,'Suche nach einer Norm oder einem Begriff in deinen Gesetzen.','open')};
+$('#timer-nav').before(phoneSearch);
 $('#m').tabIndex=-1;
 function phoneNavState(){if(!isPhone())return;document.documentElement.dataset.phoneView=view;for(const [v,b] of Object.entries(phoneButtons)){if(v===view)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}const inside=phoneMenu.contains(phoneButtons[view]||null);phoneSummary.classList.toggle('phone-current',inside);phoneSummary.setAttribute('aria-label',inside?'Mehr, aktueller Bereich '+areaName(view):'Mehr')}
 function phoneMode(){const show=isPhone();document.documentElement.classList.toggle('rubrum-phone',show);phoneNav.hidden=!show;if(!show)phoneMore.open=false}
@@ -4919,7 +5008,7 @@ function phoneWeekUI(m,{w0,w6,k,pl,pv,nx,tb,pb,tp,ci,st}){
  const day=days[phoneDay],end=new Date(day.getFullYear(),day.getMonth(),day.getDate()+1);
  const events=[...calendarEvents(),...pl.map(block=>planEvent(block,k))].sort((a,b)=>a.s-b.s||a.e-b.e);
  const onDay=d=>{const after=new Date(d.getFullYear(),d.getMonth(),d.getDate()+1);return events.filter(x=>x.s<+after&&x.e>+d)};
- const root=el('section','phone-planner'),hero=el('div','phone-hero');hero.append(el('div','phone-kicker','DEIN STUDIENPLAN'),el('h1',null,'Wochenplan'));root.append(hero);
+ const root=el('section','phone-planner'),hero=el('div','phone-hero');hero.append(el('div','phone-kicker','DEIN STUDIENPLAN'),el('h1',null,'Planer'));root.append(hero);{const steps=planChecklist();if(steps)root.append(steps)}
  const week=el('div','phone-week para'),head=el('div','phone-week-head');pv.setAttribute('aria-label','Vorherige Woche');nx.setAttribute('aria-label','Nächste Woche');head.append(pv,el('strong',null,phoneShortDate.format(w0)+' – '+phoneShortDate.format(w6)+' · KW '+isoWk(w0)),nx);week.append(head);
  const strip=el('div','phone-days');strip.setAttribute('role','group');strip.setAttribute('aria-label','Tag auswählen');days.forEach((d,i)=>{const b=el('button');const isToday=ymd(d)===today;b.id='phone-day-'+i;if(isToday)b.setAttribute('aria-current','date');b.setAttribute('aria-label',phoneLongDate.format(d)+(isToday?' (heute)':''));b.setAttribute('aria-pressed',String(i===phoneDay));b.append(el('span',null,DN[i]),el('strong',null,d.getDate()),el('i',onDay(d).length?'has-events':null));b.onclick=()=>{phoneDay=i;draw();$('#phone-day-'+i)?.focus({preventScroll:true})};strip.append(b)});week.append(strip);
  const controls=el('div','phone-week-actions');controls.append(tb);const add=el('button',null,'＋ Termin');add.onclick=()=>{const d=new Date(day);d.setHours(9,0,0,0);edPop({s:+d,e:+d+H1,k:'p',mode:'new',t:''},0,0)};controls.append(add);week.append(controls);root.append(week);
@@ -5703,7 +5792,8 @@ function readerInk({s,pdf,body,ov,stage,sidebar,doc,go,position,rotate,sideHide,
   }),'split','Gesetz daneben lesen');
   splitButton.setAttribute('aria-pressed','false');
   function browseSplit(){
-    inkLawPicker(split?.ref||null,ref=>splitView(ref,split?.source),ov,
+    let lastRead=null;try{lastRead=savedReadingView(normSessionKey)}catch{}
+    inkLawPicker(split?.ref||(lastRead&&inkNorm(lastRead)?lastRead:null),ref=>splitView(ref,split?.source),ov,
       'Nur zum Nachschlagen · bestehende Verknüpfungen bleiben unverändert.',true);
   }
   const splitPref='rubrum.reader.split.v1',sizesByAxis={row:40,column:42};
@@ -6843,9 +6933,9 @@ async function runSync(action='auto',manual=false){
     if(dataBusy)throw Error('Ein anderer Datenvorgang läuft.');
     if(['send','replace','upload'].includes(action)){
       if(action==='replace'&&resolveB.hidden)throw Error('Es liegt kein Konflikt zur manuellen Auflösung vor.');
-      if(action==='replace'&&!confirm('Den Serverstand durch den aktuellen lokalen Stand ersetzen? Sichere vorher unbedingt beide Stände als getrennte Backups.'))return;
+      if(action==='replace'&&!await rbConfirm('Den Serverstand durch den aktuellen lokalen Stand ersetzen? Sichere vorher unbedingt beide Stände als getrennte Backups.','Ersetzen'))return;
       if(action==='send'&&remote)throw Error('Auf dem Server liegt bereits ein Stand. Dieser wird hier nicht überschrieben.');
-      if(action==='send'&&!confirm('Kalender, PDFs, Notizen und übrige Daten an diesen privaten Rubrum-Server senden?')){syncState.textContent='Nicht gesendet.';return}
+      if(action==='send'&&!await rbConfirm('Kalender, PDFs, Notizen und übrige Daten an diesen privaten Rubrum-Server senden?','Senden',false)){syncState.textContent='Nicht gesendet.';return}
       setDataBusy(true);locked=true;
       const file=await mkAll();guard();
       syncState.textContent='Backup wird hochgeladen …';
@@ -6855,7 +6945,7 @@ async function runSync(action='auto',manual=false){
       resolveB.hidden=true;syncState.textContent='Serverstand gespeichert.';
     }else{
       if(!remote)throw Error('Der Server enthält noch kein Backup.');
-      if(action==='receive'&&!confirm('Der Serverstand ersetzt deine lokalen Rubrum-Daten. Hast du deinen bisherigen Stand als Vollexport gesichert?')){syncState.textContent='Nicht übernommen.';return}
+      if(action==='receive'&&!await rbConfirm('Der Serverstand ersetzt deine lokalen Rubrum-Daten. Hast du deinen bisherigen Stand als Vollexport gesichert?','Übernehmen')){syncState.textContent='Nicht übernommen.';return}
       setDataBusy(true);locked=true;syncState.textContent='Backup wird geladen …';
       const result=await api('GET',{headers:{'If-Match':remote}}),tag=syncResponse(result);
       if(tag!==remote)throw Error('Serverstand wurde geändert.');
@@ -6882,15 +6972,27 @@ if(hosted){
 }
 
 /* Eigener Bestätigungsdialog im Rubrum-Design statt window.confirm (blockiert iOS nicht, Escape = Abbrechen) */
-function rbConfirm(message,okLabel='OK'){return new Promise(resolve=>{
+function rbConfirm(message,okLabel='OK',danger=true){return new Promise(resolve=>{
   if(typeof HTMLDialogElement!=='function'){resolve(confirm(message));return}
   const d=document.createElement('dialog');d.className='rb-confirm';d.setAttribute('aria-label','Bestätigung');
-  const p=el('p',null,message),row=el('div','rb-confirm-row'),no=el('button',null,'Abbrechen'),yes=el('button','p rb-danger',okLabel);
+  const p=el('p',null,message),row=el('div','rb-confirm-row'),no=el('button',null,'Abbrechen'),yes=el('button',danger?'p rb-danger':'p',okLabel);
+  p.id='rb-confirm-text';d.setAttribute('aria-describedby',p.id);const opener=document.activeElement;
   no.type=yes.type='button';row.append(no,yes);d.append(p,row);document.body.append(d);
-  let done=false;const end=v=>{if(done)return;done=true;d.close();d.remove();resolve(v)};
+  let done=false;const end=v=>{if(done)return;done=true;d.close();d.remove();if(opener?.isConnected)opener.focus({preventScroll:true});resolve(v)};
   no.onclick=()=>end(false);yes.onclick=()=>end(true);d.addEventListener('cancel',e=>{e.preventDefault();end(false)});
   d.addEventListener('click',e=>{if(e.target===d)end(false)});
   d.showModal();no.focus();
+})}
+/* Texteingabe im Rubrum-Design statt window.prompt: Escape/Abbrechen = null, Enter = Übernehmen. */
+function rbPrompt(message,value='',okLabel='Übernehmen'){return new Promise(resolve=>{
+  if(typeof HTMLDialogElement!=='function'){resolve(prompt(message,value));return}
+  const d=document.createElement('dialog');d.className='rb-confirm';d.setAttribute('aria-label',message);
+  const form=el('form'),input=el('input'),row=el('div','rb-confirm-row'),no=el('button',null,'Abbrechen'),yes=el('button','p',okLabel);
+  form.method='dialog';input.type='text';input.value=value;input.setAttribute('aria-label',message);no.type='button';yes.type='submit';
+  const opener=document.activeElement;row.append(no,yes);form.append(el('p',null,message),input,row);d.append(form);document.body.append(d);
+  let done=false;const end=v=>{if(done)return;done=true;d.close();d.remove();if(opener?.isConnected)opener.focus({preventScroll:true});resolve(v)};
+  no.onclick=()=>end(null);form.onsubmit=e=>{e.preventDefault();end(input.value)};d.addEventListener('cancel',e=>{e.preventDefault();end(null)});
+  d.showModal();input.focus();input.select();
 })}
 async function bootRubrum(){
   if(stateKey(storageRevision)){
@@ -7165,5 +7267,146 @@ bootRubrum();
   const release = () => { if (!lit) return; const bar = lit; lit = null; timer = setTimeout(() => bar.style.setProperty('--lg-lit', '0'), 140); };
   document.addEventListener('pointerup', release, {capture: true, passive: true});
   document.addEventListener('pointercancel', release, {capture: true, passive: true});
+})();
+</script>
+<script id="rubrum-ux-js">
+/* Rubrum · UX-Runde. Reine Anzeige und Bedienung; keine Daten, keine App-Logik. */
+(() => {
+  /* „Lernen“ in Abschnitte: Überblick · Timer & Aufgaben · Karteikarten. Auswahl gilt pro Sitzung. */
+  const KEY = 'rubrum.learn.section';
+  const SECTIONS = [['overview', 'Überblick'], ['focus', 'Fokus'], ['cards', 'Karteikarten']];
+  let allTasks = false;   // „Alle Aufgaben anzeigen“ gilt bis zum Neuladen
+  let timerSeen = false;
+  let current = 'overview';
+  try { current = sessionStorage.getItem(KEY) || 'overview'; } catch {}
+  const currentView = () => { try { return view; } catch { return null; } };   // `view` gehört dem App-Skript
+  const kind = node => {
+    if (node.classList.contains('learn-overview')) return 'overview';
+    if (node.classList.contains('tmc')) return 'focus';
+    const t = (node.querySelector('h2,h3,strong,b,.lb')?.textContent || node.textContent || '').trim();
+    if (node.tagName === 'H2' && /^Karteikarten/.test(t)) return 'cards';
+    if (/^(Heute geplant|Fächer)/.test(t)) return 'overview';
+    if (/^Offene Aufgaben/.test(t)) return 'focus';
+    return null;
+  };
+  function show(m, nav) {
+    for (const k of m.children) if (k.dataset.learnSection) k.hidden = k.dataset.learnSection !== current;
+    for (const b of nav.children) b.setAttribute('aria-pressed', String(b.dataset.section === current));
+  }
+  function apply() {
+    const m = document.getElementById('m');
+    if (currentView() !== 'learn' || !m || m.querySelector(':scope > .rb-learn-sections')) return;
+    const h1 = m.querySelector(':scope > .area-heading'); if (!h1) return;
+    const count = {overview: 0, focus: 0, cards: 0}; let seg = null;
+    for (const k of m.children) { if (k === h1) continue; seg = kind(k) || seg; if (!seg) continue; k.dataset.learnSection = seg; count[seg]++; }
+    if (Object.values(count).filter(Boolean).length < 2) return;
+    // Läuft gerade ein neu gestarteter Timer, zeigt „Lernen“ einmal den Abschnitt mit Pause/Buchen.
+    let running = false; try { running = !!S.timer; } catch {}
+    if (running && !timerSeen && count.focus) current = 'focus';
+    timerSeen = running;
+    if (!count[current]) current = SECTIONS.find(([id]) => count[id])[0];
+    const nav = document.createElement('div'); nav.className = 'rb-learn-sections noprint';
+    nav.setAttribute('role', 'group'); nav.setAttribute('aria-label', 'Abschnitt in Lernen');
+    for (const [id, label] of SECTIONS) {
+      if (!count[id]) continue;
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.dataset.section = id;
+      b.onclick = () => { current = id; try { sessionStorage.setItem(KEY, id); } catch {} show(m, nav); };
+      nav.append(b);
+    }
+    h1.after(nav); show(m, nav);
+    // Lange Aufgabenliste: erst 5, dann auf Wunsch alle (die Liste selbst bleibt unverändert)
+    const list = [...m.children].find(k => k.dataset.learnSection === 'focus' && /^Offene Aufgaben/.test(k.firstElementChild?.textContent || ''));
+    const rows = list ? [...list.querySelectorAll(':scope > .tkc')] : [];
+    if (rows.length > 6) {
+      const more = document.createElement('button'); more.type = 'button'; more.className = 'rb-more-tasks';
+      const set = () => { rows.forEach((r, i) => { r.hidden = !allTasks && i >= 5; }); more.textContent = allTasks ? 'Weniger anzeigen' : 'Alle ' + rows.length + ' Aufgaben anzeigen'; more.setAttribute('aria-expanded', String(allTasks)); };
+      more.onclick = () => { allTasks = !allTasks; set(); }; list.append(more); set();
+    }
+  }
+  const start = () => { const m = document.getElementById('m'); if (!m) return; new MutationObserver(apply).observe(m, {childList: true}); apply(); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+})();
+
+/* Dateiauswahl im Rubrum-Stil: das Browser-Feld („Choose Files“) bleibt im DOM und erledigt die Arbeit,
+   ein gestalteter Knopf löst es aus; daneben der gewählte Dateiname wie beim Original. */
+(() => {
+  const label = input => {
+    const a = (input.accept || '').toLowerCase();
+    if (a.includes('calendar') || a.includes('.ics')) return input.multiple ? 'Kalenderdateien auswählen' : 'Kalenderdatei auswählen';
+    if (a.includes('html')) return 'Datei auswählen';
+    if (a.includes('pdf')) return input.multiple ? 'PDFs auswählen' : 'PDF auswählen';
+    return input.multiple ? 'Dateien auswählen' : 'Datei auswählen';
+  };
+  const decorate = root => {
+    for (const input of root.querySelectorAll('input[type=file]:not([data-rb-file])')) {
+      if (input.hidden || input.closest('[hidden]')) continue;
+      input.dataset.rbFile = '';
+      const name = input.getAttribute('aria-label') || input.labels?.[0]?.textContent?.trim() || label(input);
+      const button = document.createElement('button'); button.type = 'button'; button.className = 'rb-file-button';
+      button.textContent = label(input); button.setAttribute('aria-label', name);
+      const status = document.createElement('span'); status.className = 'rb-file-status mut'; status.textContent = 'Keine Datei ausgewählt';
+      button.onclick = () => input.click();
+      input.addEventListener('change', () => {
+        const n = input.files?.length || 0;
+        status.textContent = n === 1 ? input.files[0].name : n ? n + ' Dateien ausgewählt' : 'Keine Datei ausgewählt';
+      });
+      input.tabIndex = -1; input.setAttribute('aria-hidden', 'true'); input.classList.add('rb-file-native');
+      input.before(button, status);
+    }
+  };
+  const start = () => {
+    const m = document.getElementById('m'); if (!m) return;
+    let queued = 0;
+    // Nur die oberste Ebene beobachten: draw() ersetzt #m komplett; ein Beobachter über den ganzen Baum würde jede
+    // Einfügung beim Aufbau einer Norm mitprotokollieren (messbar langsamer beim Normwechsel).
+    new MutationObserver(() => { if (!queued) queued = requestAnimationFrame(() => { queued = 0; decorate(m); }); }).observe(m, {childList: true});
+    decorate(m);
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+})();
+
+/* Tastenkürzel für iPad mit Tastatur. Greifen nicht beim Schreiben in Feldern und nicht im PDF-Reader
+   (der Reader hat eigene Tasten). ⌘ = Cmd auf dem iPad/Mac, Strg auf anderen Geräten. */
+(() => {
+  const KEYS = [
+    ['⌘ F', 'Gesetze durchsuchen'],
+    ['⌘ ←  /  ⌘ →', 'Vorherige / nächste Norm (in Gesetze)'],
+    ['⌥ T', 'Timer öffnen'],
+    ['?', 'Diese Übersicht'],
+    ['Esc', 'Dialog oder Menü schließen'],
+  ];
+  const typing = () => document.activeElement?.matches?.('input,textarea,select,[contenteditable=""],[contenteditable=true]');
+  const readerOpen = () => { const sv = document.getElementById('sv'); return !!sv && !sv.hidden && sv.isConnected; };
+  const currentView = () => { try { return view; } catch { return null; } };
+  function sheet() {
+    if (document.querySelector('dialog.rb-keys')) return;
+    const d = document.createElement('dialog'); d.className = 'rb-confirm rb-keys'; d.setAttribute('aria-labelledby', 'rb-keys-title');
+    const h = document.createElement('h2'); h.id = 'rb-keys-title'; h.textContent = 'Tastenkürzel';
+    const dl = document.createElement('dl');
+    for (const [k, t] of KEYS) { const dt = document.createElement('dt'), dd = document.createElement('dd'), kb = document.createElement('kbd'); kb.textContent = k; dt.append(kb); dd.textContent = t; dl.append(dt, dd); }
+    const close = document.createElement('button'); close.type = 'button'; close.className = 'p'; close.textContent = 'Fertig';
+    const opener = document.activeElement;
+    const end = () => { d.close(); d.remove(); if (opener?.isConnected) opener.focus({preventScroll: true}); };
+    close.onclick = end; d.addEventListener('cancel', e => { e.preventDefault(); end(); });
+    d.append(h, dl, close); document.body.append(d); d.showModal(); close.focus();
+  }
+  document.addEventListener('keydown', e => {
+    if (e.defaultPrevented || e.isComposing || readerOpen() || document.querySelector('dialog[open]')) return;
+    const cmd = e.metaKey || e.ctrlKey;
+    if (cmd && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'f') {
+      const phone = document.getElementById('phone-search'), q = document.getElementById('q');
+      if (phone && getComputedStyle(phone).display !== 'none') { e.preventDefault(); phone.click(); }
+      else if (q && getComputedStyle(q).display !== 'none') { e.preventDefault(); q.focus(); q.select(); }
+      return;
+    }
+    if (typing()) return;
+    if (cmd && !e.altKey && !e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && currentView() === 'read') {
+      const b = document.querySelector('#m .norm-nav button[aria-label="' + (e.key === 'ArrowLeft' ? 'Vorherige Norm' : 'Nächste Norm') + '"]');
+      if (b && !b.disabled) { e.preventDefault(); b.click(); }
+      return;
+    }
+    if (e.altKey && !cmd && e.code === 'KeyT') { e.preventDefault(); document.getElementById('timer-nav')?.click(); return; }
+    if (e.key === '?' && !cmd && !e.altKey) { e.preventDefault(); sheet(); }
+  });
 })();
 </script></body></html>

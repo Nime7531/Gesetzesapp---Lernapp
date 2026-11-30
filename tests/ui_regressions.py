@@ -12,6 +12,8 @@
 9. Scrollen (Chromium): Blockfilter ruhen während des Scrollens und sind danach wieder vollständig da.
 10. Auswahllisten haben einen zugänglichen Namen (VoiceOver).
 11. Bereichswechsel: kein erzwungenes Layout aus der Glas-Optik, kein Formatierer pro Agenda-Eintrag.
+12–16. UX-Runde: Navigation/Suche, Lernplan-Checkliste und Lernen-Abschnitte, App-Dialoge mit Rückgängig,
+    Tippziele ≥ 44 pt und Dateiknopf, Tastenkürzel.
 
 Run with Python, Playwright and a local Chromium (env CHROMIUM).
 """
@@ -136,6 +138,8 @@ def check_legacy_import(browser, url):
         page = browser.new_page(viewport={"width": 393, "height": 852}); page.on("dialog", lambda d: d.accept())
         page.goto(url); page.wait_for_timeout(1000)
         page.evaluate("modal('restore')"); page.set_input_files("#xf", str(tmp / name)); page.locator("#xi").click()
+        try: page.locator("dialog.rb-confirm[open] button.p").click(timeout=5000)   # App-Dialog „Ersetzen“
+        except Exception: pass
         page.wait_for_function("S.laws.some(l=>l.name==='Altgesetz')||/nicht durchgeführt/.test(document.querySelector('#me').textContent)", timeout=20000)
         got = page.evaluate("[S.laws.map(l=>l.name).join(),(S.scripts||[]).length,document.querySelector('#me').textContent]")
         page.close()
@@ -221,6 +225,99 @@ def check_view_switch_no_forced_layout(browser, url):
     assert fmt == 0, f"Datumsformatierer pro Eintrag neu erzeugt ({fmt}×)"
 
 
+# ---------------------------------------------------------------- UX-Runde
+IPHONE = dict(viewport={"width": 393, "height": 852}, is_mobile=True, has_touch=True)
+IPAD = dict(viewport={"width": 1180, "height": 820}, is_mobile=True, has_touch=True)
+TASKS = """n => { S.fach.push({id:'fx',name:'Zivilrecht',cp:5,exam:'',log:[]}); const d=new Date();
+  for(let i=0;i<n;i++) S.tasks.push({id:'t'+i,f:'fx',title:'Aufgabe '+i,due:ymd(new Date(d.getTime()+(i+1)*864e5)),h:2,spent:0,done:false}); save(); draw(); }"""
+
+
+def check_ux_navigation(browser, url):
+    out = []
+    for kw in (IPHONE, IPAD):
+        page = browser.new_context(**kw).new_page(); page.goto(url); page.wait_for_timeout(800); page.evaluate(ADD_LAW, LAW)
+        out.append(page.evaluate("[...document.querySelectorAll('header .seg a')].map(a=>a.textContent).join(',')"))
+        if kw is IPHONE:
+            phone = page.evaluate("[...document.querySelectorAll('#phone-nav > a')].map(a=>a.textContent.trim()).join(',')")
+            menu = page.evaluate("[...document.querySelectorAll('.phone-menu a')].map(a=>a.textContent.trim())")
+            page.locator('#phone-search').tap(); page.wait_for_timeout(300)
+            picker = page.evaluate("[document.querySelector('dialog[open]')?.getAttribute('aria-label'), document.activeElement?.type]")
+        page.context.close()
+    assert out[0] == out[1] == 'Skripte,Gesetze,Planer,Lernen,Markierungen,Fächer,Links', f"Reihenfolge: {out}"
+    assert phone == 'Skripte,Gesetze,Planer,Lernen' and menu[0] == 'Start', f"iPhone-Leiste {phone} / Mehr {menu}"
+    assert picker == ['Gesetze durchsuchen', 'search'], f"iPhone-Suche: {picker}"
+
+
+def check_ux_plan_and_learn(browser, url):
+    page = browser.new_context(**IPHONE).new_page(); page.goto(url); page.wait_for_timeout(800)
+    page.evaluate("openView('week')"); page.wait_for_timeout(200)
+    empty = page.evaluate("[...document.querySelectorAll('#m .rb-plan-steps li')].map(l=>l.className||'offen')")
+    page.evaluate(TASKS, 24); page.evaluate("openView('week')"); page.wait_for_timeout(200)
+    ready = page.evaluate("!!document.querySelector('#m .rb-plan-steps')")
+    page.evaluate("openView('learn')"); page.wait_for_timeout(300)
+    segs = page.evaluate("[...document.querySelectorAll('#m .rb-learn-sections button')].map(b=>b.textContent+':'+b.getAttribute('aria-pressed'))")
+    screens = {}
+    for name in ('Überblick', 'Fokus', 'Karteikarten'):
+        if page.locator(f'#m .rb-learn-sections >> text="{name}"').count():
+            page.locator(f'#m .rb-learn-sections >> text="{name}"').tap(); page.wait_for_timeout(150)
+            screens[name] = page.evaluate("document.documentElement.scrollHeight/innerHeight")
+    exam = page.evaluate("[...document.querySelectorAll('#m .rb-tile-action')].map(b=>b.textContent)")
+    page.context.close()
+    assert empty == ['offen', 'offen', 'offen', 'rb-step-final'] and not ready, f"Lernplan-Checkliste: {empty} / bereit sichtbar {ready}"
+    assert segs[0] == 'Überblick:true' and len(segs) >= 2, f"Abschnitte: {segs}"
+    assert all(v <= 2.05 for v in screens.values()), f"Lernen zu lang (Bildschirme): {screens}"
+    assert exam == ['Klausur eintragen'], f"Leerer Zustand Klausur: {exam}"
+
+
+def check_ux_dialogs_undo(browser, url):
+    page = browser.new_context(**IPAD).new_page(); natives = []
+    page.on('dialog', lambda d: (natives.append(d.type), d.dismiss()))
+    page.goto(url); page.wait_for_timeout(800); page.evaluate(TASKS, 2)
+    page.evaluate("openView('week')"); page.wait_for_timeout(200)
+    page.locator('#m button[aria-label="Aufgabe löschen: Aufgabe 0"]').click(); page.wait_for_timeout(150)
+    focus_cancel = page.evaluate("document.activeElement?.textContent")
+    page.locator('dialog.rb-confirm[open] button.p').click(); page.wait_for_timeout(200)
+    after_delete = page.evaluate("S.tasks.map(t=>t.id).join()")
+    page.locator('#ts button', has_text='Rückgängig').click(); page.wait_for_timeout(200)
+    after_undo = page.evaluate("S.tasks.map(t=>t.id).join()")
+    page.context.close()
+    assert not natives, f"Browser-Dialog benutzt: {natives}"
+    assert focus_cancel == 'Abbrechen', f"Sicherer Standard nicht fokussiert: {focus_cancel}"
+    assert after_delete == 't1' and after_undo == 't0,t1', f"Rückgängig: {after_delete} → {after_undo}"
+
+
+def check_ux_targets_and_file(browser, url):
+    page = browser.new_context(**IPAD).new_page(); page.goto(url); page.wait_for_timeout(800)
+    page.evaluate(ADD_LAW, LAW); page.evaluate(TASKS, 3)
+    page.evaluate("()=>{const L=law();applyHl(1,{k:L.paras[0].key,s:2,e:10},true)}"); page.wait_for_timeout(300)
+    small = []
+    for v in ('week', 'sum'):
+        page.evaluate(f"openView('{v}')"); page.wait_for_timeout(300)
+        small += page.evaluate("""v => [...document.querySelectorAll('#m input[type=checkbox], #m a.mark-link')].filter(e=>e.getBoundingClientRect().width>0).filter(e=>{
+            e.scrollIntoView({block:'center'});const b=e.getBoundingClientRect(),cx=b.left+b.width/2,cy=b.top+b.height/2;
+            const hit=([x,y])=>{const h=document.elementFromPoint(cx+x,cy+y);return h===e||e.contains(h)||(e.labels&&[...e.labels].some(l=>l===h||l.contains(h)))};
+            if(!hit([0,0]))return false;   // nicht erreichbar (verdeckt/eingeklappt) – kein Tippziel
+            return ![[-20,0],[20,0],[0,-20],[0,20]].every(hit)}).map(e=>v+':'+(e.getAttribute('aria-label')||e.textContent).slice(0,30))""", v)
+    page.evaluate("openView('skr')"); page.wait_for_timeout(300)
+    native = page.evaluate("[...document.querySelectorAll('#m input[type=file]')].map(i=>i.getBoundingClientRect().width)")
+    with page.expect_file_chooser(timeout=3000) as fc: page.locator('#m .rb-file-button').first.click()
+    page.context.close()
+    assert not small, f"Tippziele unter 44 pt: {small[:5]}"
+    assert native and all(w <= 1 for w in native) and fc.value, f"Dateiknopf: native Breiten {native}"
+
+
+def check_ux_shortcuts(browser, url):
+    page = browser.new_context(**IPAD).new_page(); page.goto(url); page.wait_for_timeout(800)
+    page.evaluate(ADD_LAW, LAW); page.evaluate("go(cur,law().paras[1].key)"); page.wait_for_timeout(200); page.evaluate("document.activeElement.blur()")
+    key = lambda: page.evaluate("document.querySelector('#m .norm-nav strong')?.textContent")
+    a = key(); page.keyboard.press('Meta+ArrowRight'); page.wait_for_timeout(200); b = key()
+    page.keyboard.press('Shift+Slash'); page.wait_for_timeout(200)
+    sheet = page.evaluate("document.querySelector('dialog.rb-keys[open] h2')?.textContent")
+    page.context.close()
+    assert (a, b) == ('§ 2', '§ 3'), f"⌘→: {a} → {b}"
+    assert sheet == 'Tastenkürzel', f"Übersicht: {sheet}"
+
+
 if __name__ == "__main__":
     root = Path(__file__).resolve().parents[1]
     handler = partial(SimpleHTTPRequestHandler, directory=root)
@@ -240,7 +337,12 @@ if __name__ == "__main__":
                              ("Suchindex im Leerlauf", check_search_warm),
                              ("Scrollen ohne Blockfilter", check_scroll_calm),
                              ("Auswahllisten mit Namen", check_select_names),
-                             ("Bereichswechsel ohne Zwangslayout", check_view_switch_no_forced_layout)):
+                             ("Bereichswechsel ohne Zwangslayout", check_view_switch_no_forced_layout),
+                             ("UX: Navigation und iPhone-Suche", check_ux_navigation),
+                             ("UX: Lernplan-Start und Lernen-Abschnitte", check_ux_plan_and_learn),
+                             ("UX: App-Dialoge und Rückgängig", check_ux_dialogs_undo),
+                             ("UX: Tippziele und Dateiknopf", check_ux_targets_and_file),
+                             ("UX: Tastenkürzel", check_ux_shortcuts)):
                 try: fn(browser, url); results.append(f"OK    {name}")
                 except Exception as e: results.append(f"FEHLER {name}: {str(e).splitlines()[0][:160]}")
             browser.close()
