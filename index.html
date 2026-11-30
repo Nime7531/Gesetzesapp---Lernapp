@@ -1953,6 +1953,10 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
   dialog.rb-keys kbd { font:inherit;padding:2px 7px;border-radius:7px;background:var(--lg-control);border:1px solid var(--bd) }
   /* Pencil-Markieren: auf iPad/iPhone scrollt der Finger nativ im Gesetzestext; Pencil-Berührungen hält das Skript fest */
   :root.rb-stylus-aware :is(#m.law-drawing,#sv .ink-split.law-drawing) .txt[data-law-key] { touch-action:pan-x pan-y pinch-zoom }
+  /* Kein Seiten-Zoom durch Doppeltippen oder zwei Finger in der App-Oberfläche (der PDF-Reader #sv behält sein eigenes Zoomen) */
+  #app, header, #hb, #st, #md, #ts, body > dialog { touch-action:pan-x pan-y }
+  /* iOS zoomt beim Antippen eines Eingabefelds mit Schrift unter 16 px hinein und bleibt vergrößert */
+  @media (pointer:coarse) { :is(#app, header, #st, #md, body > dialog) :is(input:not([type=checkbox]):not([type=radio]):not([type=range]), select, textarea) { font-size:max(16px,1em) } }
 </style>
 </head><body>
 <header>
@@ -7492,4 +7496,8 @@ bootRubrum();
     if (e.key === '?' && !cmd && !e.altKey) { e.preventDefault(); sheet(); }
   });
 })();
+
+/* iOS/Safari: Zwei-Finger-Zoom der ganzen Seite außerhalb des PDF-Readers verhindern (Safari-eigene Gesten-Ereignisse).
+   Der Reader (#sv) zoomt weiterhin selbst. */
+for (const type of ['gesturestart', 'gesturechange']) document.addEventListener(type, e => { if (!e.target?.closest?.('#sv')) e.preventDefault(); }, {passive: false});
 </script></body></html>

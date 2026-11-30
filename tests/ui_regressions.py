@@ -18,6 +18,7 @@
 18. Vollexport mit falschen PDF-Längen (iOS) lässt sich trotzdem einspielen.
 19. Nach Pencil-Markieren scrollt der Finger nativ (iPad/iPhone), ohne Nachführen per scrollBy.
 20. PDF-Reader: Lupe neben dem Gesetz sucht im offenen Gesetz.
+21. Kein ungewollter Seiten-Zoom in der App-Oberfläche; Reader behält sein Zoomen.
 
 Run with Python, Playwright and a local Chromium (env CHROMIUM).
 """
@@ -436,6 +437,24 @@ def check_reader_split_search_scope(browser, url):
     assert scope == 'lb', f"Suchbereich in der Lupe: {scope!r} statt des offenen Gesetzes 'lb'"
 
 
+def check_no_page_zoom(browser, url):
+    """App-Oberfläche: kein Doppeltipp-/Zwei-Finger-Zoom, Eingabefelder ≥ 16 px (iOS-Fokus-Zoom); Reader zoomt weiter."""
+    import base64
+    page = browser.new_context(**IPHONE).new_page(); page.goto(url); page.wait_for_timeout(800)
+    page.evaluate(ADD_LAW, LAW); page.wait_for_timeout(300)
+    ta = page.evaluate("[...document.querySelectorAll('#m .txt[data-law-key], #m button, header')].slice(0,5).map(e=>{let a=[];for(let n=e;n&&n!==document.documentElement;n=n.parentElement)a.push(getComputedStyle(n).touchAction);return a.includes('pan-x pan-y')})")
+    gesture = page.evaluate("()=>{const e=new Event('gesturestart',{cancelable:true,bubbles:true});document.querySelector('#m').dispatchEvent(e);return e.defaultPrevented}")
+    small = page.evaluate("[...document.querySelectorAll('#m input:not([type=checkbox]), header input, #m select')].filter(e=>e.getBoundingClientRect().width>0&&parseFloat(getComputedStyle(e).fontSize)<16).length")
+    page.evaluate(UPLOAD, [['Skript', base64.b64encode(_pdf('Skript', 2)).decode()]])
+    page.evaluate("async()=>{view='skr';draw();await skOpen(S.scripts[0].id);await new Promise(r=>setTimeout(r,600))}")
+    reader = page.evaluate("()=>{const e=new Event('gesturestart',{cancelable:true,bubbles:true});document.querySelector('#sv .svc').dispatchEvent(e);let a=[];for(let n=document.querySelector('#sv');n;n=n.parentElement)a.push(getComputedStyle(n).touchAction);return a.includes('pan-x pan-y')}")
+    page.context.close()
+    assert all(ta), f"touch-action ohne Zoomsperre: {ta}"
+    assert gesture, "Safari-Zoomgeste nicht unterbunden"
+    assert small == 0, f"{small} Eingabefelder unter 16 px (iOS zoomt beim Antippen)"
+    assert not reader, "PDF-Reader würde Zoomsperre erben"
+
+
 if __name__ == "__main__":
     root = Path(__file__).resolve().parents[1]
     handler = partial(SimpleHTTPRequestHandler, directory=root)
@@ -464,7 +483,8 @@ if __name__ == "__main__":
                              ("Mehrere PDFs: Upload, Prüfen, Ersetzen", check_pdf_upload_and_replace),
                              ("Vollexport mit falschen PDF-Längen", check_broken_rubrum_recovery),
                              ("Pencil, dann Finger-Scroll (iPad)", check_pencil_then_finger_scroll),
-                             ("Reader: Lupe sucht im offenen Gesetz", check_reader_split_search_scope)):
+                             ("Reader: Lupe sucht im offenen Gesetz", check_reader_split_search_scope),
+                             ("Kein Seiten-Zoom in der Oberfläche", check_no_page_zoom)):
                 try: fn(browser, url); results.append(f"OK    {name}")
                 except Exception as e: results.append(f"FEHLER {name}: {str(e).splitlines()[0][:160]}")
             browser.close()
