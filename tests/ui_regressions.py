@@ -17,6 +17,7 @@
 17. Mehrere PDFs gleichzeitig: jede behält ihre eigene Datei; Prüfen und Ersetzen; Speicherfehler wird erkannt.
 18. Vollexport mit falschen PDF-Längen (iOS) lässt sich trotzdem einspielen.
 19. Nach Pencil-Markieren scrollt der Finger nativ (iPad/iPhone), ohne Nachführen per scrollBy.
+20. PDF-Reader: Lupe neben dem Gesetz sucht im offenen Gesetz.
 
 Run with Python, Playwright and a local Chromium (env CHROMIUM).
 """
@@ -419,6 +420,22 @@ def check_pencil_then_finger_scroll(browser, url):
     assert cap == 0 and ta != 'none' and 200 <= moved <= 400, f"Finger-Scroll: Capture {cap}, touch-action {ta}, bewegt {moved}"
 
 
+def check_reader_split_search_scope(browser, url):
+    """PDF-Reader mit Gesetz daneben: Lupe „Andere Norm suchen“ wählt das offene Gesetz als Suchbereich vor."""
+    import base64
+    page = browser.new_context(**IPAD).new_page(); page.goto(url); page.wait_for_timeout(800)
+    page.evaluate("""t=>{ini();for(const [id,name] of [['la','Erstgesetz'],['lb','Zweitgesetz']])S.laws.push({id,name,paras:parse(t)});cur='la';save()}""", LAW)
+    page.evaluate(UPLOAD, [['Skript', base64.b64encode(_pdf('Skript', 2)).decode()]])
+    page.evaluate("async()=>{view='skr';draw();await skOpen(S.scripts[0].id);await new Promise(r=>setTimeout(r,600))}")
+    page.evaluate("document.querySelector('#sv button[aria-label=\"Gesetz daneben lesen\"]').click()"); page.wait_for_timeout(300)
+    page.evaluate("()=>{const d=document.querySelector('dialog.ink-ref-picker');d.querySelector('select').value='lb';d.querySelector('select').dispatchEvent(new Event('change'))}"); page.wait_for_timeout(200)
+    page.evaluate("()=>{const d=document.querySelector('dialog.ink-ref-picker');const b=d.querySelector('[data-norm]');b.click();[...d.querySelectorAll('button')].find(x=>/Nebeneinander/.test(x.textContent)).click()}"); page.wait_for_timeout(500)
+    page.evaluate("document.querySelector('#sv button[aria-label=\"Andere Norm suchen\"]').click()"); page.wait_for_timeout(300)
+    scope = page.evaluate("document.querySelector('dialog.ink-ref-picker select')?.value")
+    page.context.close()
+    assert scope == 'lb', f"Suchbereich in der Lupe: {scope!r} statt des offenen Gesetzes 'lb'"
+
+
 if __name__ == "__main__":
     root = Path(__file__).resolve().parents[1]
     handler = partial(SimpleHTTPRequestHandler, directory=root)
@@ -446,7 +463,8 @@ if __name__ == "__main__":
                              ("UX: Tastenkürzel", check_ux_shortcuts),
                              ("Mehrere PDFs: Upload, Prüfen, Ersetzen", check_pdf_upload_and_replace),
                              ("Vollexport mit falschen PDF-Längen", check_broken_rubrum_recovery),
-                             ("Pencil, dann Finger-Scroll (iPad)", check_pencil_then_finger_scroll)):
+                             ("Pencil, dann Finger-Scroll (iPad)", check_pencil_then_finger_scroll),
+                             ("Reader: Lupe sucht im offenen Gesetz", check_reader_split_search_scope)):
                 try: fn(browser, url); results.append(f"OK    {name}")
                 except Exception as e: results.append(f"FEHLER {name}: {str(e).splitlines()[0][:160]}")
             browser.close()

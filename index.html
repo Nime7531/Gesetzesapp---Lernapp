@@ -5446,9 +5446,10 @@ function inkDialog(title,host=document.body){
   d.append(el('h3',null,title),inkButton('Schließen',()=>d.close()));
   d.addEventListener('close',()=>d.remove(),{once:true});host.append(d);return d;
 }
-function inkLawPicker(ref,onSave,host,subject='',browse=false){
+function inkLawPicker(ref,onSave,host,subject='',browse=false,scopeLaw=''){
   const d=inkDialog(browse==='open'?'Gesetze durchsuchen':browse?'Norm daneben lesen':'Norm verknüpfen',host);d.classList.add('ink-ref-picker');
-  const filter=inkSelect('Gesetz eingrenzen',[['','Alle Gesetze'],...S.laws.map(l=>[l.id,l.name])],'');
+  // scopeLaw: im Reader neben der PDF geöffnetes Gesetz ist als Suchbereich vorgewählt (umstellbar auf „Alle Gesetze“)
+  const filter=inkSelect('Gesetz eingrenzen',[['','Alle Gesetze'],...S.laws.map(l=>[l.id,l.name])],S.laws.some(l=>l.id===scopeLaw)?scopeLaw:'');
   const query=el('input');query.type='search';query.autocomplete='off';query.placeholder='z. B. § 823 BGB oder Art. 5 GG';query.setAttribute('aria-label','Norm suchen');
   const results=el('div','ink-law-results'),count=el('p','mut'),summary=el('p','ink-ref-choice');
   count.setAttribute('role','status');let picked=inkNorm(ref||{}),limit=30;
@@ -5876,7 +5877,7 @@ function readerInk({s,pdf,body,ov,stage,sidebar,doc,go,position,rotate,sideHide,
   function browseSplit(){
     let lastRead=null;try{lastRead=savedReadingView(normSessionKey)}catch{}
     inkLawPicker(split?.ref||(lastRead&&inkNorm(lastRead)?lastRead:null),ref=>splitView(ref,split?.source),ov,
-      'Nur zum Nachschlagen · bestehende Verknüpfungen bleiben unverändert.',true);
+      'Nur zum Nachschlagen · bestehende Verknüpfungen bleiben unverändert.',true,split?.ref?.law||'');
   }
   const splitPref='rubrum.reader.split.v1',sizesByAxis={row:40,column:42};
   try{const saved=JSON.parse(localStorage.getItem(splitPref)||'{}');for(const k of ['row','column'])if(Number.isFinite(saved?.[k]))sizesByAxis[k]=saved[k]}catch{}
