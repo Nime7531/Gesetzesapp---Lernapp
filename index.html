@@ -9078,7 +9078,9 @@ window.RB2=(()=>{
   }
   const originalGo=go;
   go=function(id,key,start=null,push=true){
-    emptyReader=false;ws().reader.closedAll=false;capture();originalGo(id,key,start,push);
+    emptyReader=false;const w=ws();w.reader.closedAll=false;capture();
+    if(!w.split.collapsed&&refExists(w.split.ref))w.split.pane='primary';
+    originalGo(id,key,start,push);
     if(start!=null){
       const ticket=++restoreTicket;restoring=true;
       requestAnimationFrame(()=>{
@@ -9325,7 +9327,18 @@ window.RB2=(()=>{
     const head=node('div','rb2-secondary-head'),title=node('strong',null,target.l.name+' · '+target.p.key),actions=node('div','rb2-secondary-actions'),scroll=node('div','rb2-pane-scroll');
     scroll.id='rb2-secondary-scroll';scroll.dataset.lawRef=keyOf(sp.ref);scroll.tabIndex=0;scroll.setAttribute('role','region');scroll.setAttribute('aria-label','Zweite Vorschrift lesen');
     const idx=target.l.paras.indexOf(target.p);
-    const prev=icon('back','Zweite Ansicht: vorherige Norm',()=>splitOpen({law:target.l.id,key:target.l.paras[idx-1].key})),next=icon('forward','Zweite Ansicht: nächste Norm',()=>splitOpen({law:target.l.id,key:target.l.paras[idx+1].key}));
+    function pageBy(event,step){
+      const restoreFocus=document.activeElement===event.currentTarget;
+      splitOpen({law:target.l.id,key:target.l.paras[idx+step].key});
+      if(restoreFocus){
+        const actions=$('#rb2-secondary-pane .rb2-secondary-actions');
+        const button=actions?.querySelector('[data-step="'+step+'"]:enabled')||actions?.querySelector('[data-step]:enabled');
+        button?.focus({preventScroll:true});
+      }
+    }
+    const prev=icon('back','Zweite Ansicht: vorherige Norm',event=>pageBy(event,-1));
+    const next=icon('forward','Zweite Ansicht: nächste Norm',event=>pageBy(event,1));
+    prev.dataset.step='-1';next.dataset.step='1';
     prev.disabled=idx===0;next.disabled=idx===target.l.paras.length-1;
     actions.append(prev,next,icon('search','Andere Norm daneben lesen',()=>palette({title:'Norm daneben öffnen',onPick:splitOpen})),
       b('⇄',()=>{capture();const old={...r};sp.ref={...r};openRef(target?{law:target.l.id,key:target.p.key}:old);changed()}),
