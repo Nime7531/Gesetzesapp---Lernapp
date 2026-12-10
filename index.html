@@ -349,7 +349,7 @@ header .seg :is(button,a):focus-visible{outline-offset:-3px}
 .ink-thumbs canvas{display:block;max-width:100%;height:auto;margin:auto}
 #sv .pg{position:relative;touch-action:pan-x pan-y;flex:none}
 #sv:not([data-ink-tool=read]):not([data-ink-tool=pan]):not([data-ink-tool=highlight]):not([data-ink-tool=underline]) .pg{cursor:crosshair}
-#sv[data-ink-touch=true]:not([data-ink-tool=read]):not([data-ink-tool=highlight]):not([data-ink-tool=underline]) .pg{touch-action:pinch-zoom}
+#sv[data-ink-touch=true]:not([data-ink-tool=read]):not([data-ink-tool=pan]):not([data-ink-tool=highlight]):not([data-ink-tool=underline]) .pg{touch-action:pinch-zoom}
 .ink-overlay,.ink-text{position:absolute;inset:0;width:100%;height:100%}
 .ink-overlay{pointer-events:none}
 #sv .svc{scrollbar-gutter:stable}
@@ -400,7 +400,7 @@ header .seg :is(button,a):focus-visible{outline-offset:-3px}
 #sv .split-mark-tools button{width:44px;height:44px;min-width:44px;padding:0;display:grid;place-items:center;touch-action:manipulation}
 #sv .split-mark-tools button[aria-pressed="true"]{box-shadow:inset 0 0 0 2px var(--ac)}
 #sv .split-mark-tools .split-swatch{width:20px;height:20px;border-radius:50%;border:1px solid var(--mut);pointer-events:none}
-#sv .ink-split.law-drawing .txt[data-law-key]{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#sv .ink-split.law-drawing .txt[data-law-key]{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 #sv .split-actions{display:flex;flex-wrap:wrap;gap:.3rem;margin-bottom:.65rem}
 #sv .split-actions button{min-height:44px;white-space:normal}
 #sv .split-grip{order:1;flex:0 0 32px;position:relative;z-index:2;cursor:col-resize;touch-action:none;user-select:none;-webkit-user-select:none;background:var(--bg);border-inline:1px solid var(--gb);display:grid;place-items:center}
@@ -421,7 +421,7 @@ header .seg :is(button,a):focus-visible{outline-offset:-3px}
   .ink-controls{font-size:.85rem}
   .ink-controls button,.ink-controls select{max-width:100%}
 }
-#sv[data-ink-touch=true]:not([data-ink-tool=read]):not([data-ink-tool=highlight]):not([data-ink-tool=underline]) .svc .pg{touch-action:none}
+#sv[data-ink-touch=true]:not([data-ink-tool=read]):not([data-ink-tool=pan]):not([data-ink-tool=highlight]):not([data-ink-tool=underline]) .svc .pg{touch-action:none}
 .law-script-return{margin:.45rem 0}
 #sv .svc{overflow-anchor:none;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y}
 #sv .ink-main,#sv .ink-extra{display:flex;gap:.4rem;align-items:center;flex-wrap:wrap}
@@ -440,7 +440,7 @@ header .seg :is(button,a):focus-visible{outline-offset:-3px}
 .norm-nav strong{min-width:4ch;text-align:center}
 .norm-results{display:grid;gap:.45rem}
 .norm-results button{text-align:start;white-space:normal}
-:is(#m.law-drawing) .txt[data-law-key]{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+:is(#m.law-drawing) .txt[data-law-key]{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 #m .law-pencil{position:fixed;z-index:6;top:max(10rem,25dvh);right:max(10px,env(safe-area-inset-right));display:grid;gap:.3rem;justify-items:center;padding:.35rem;border:1px solid var(--gb);border-radius:17px;background:var(--card);box-shadow:var(--gs);max-height:66dvh;overflow:auto}
 #m .law-pencil button{width:40px;height:40px;padding:0;min-height:0}
 #m .law-pencil .cb{width:32px;height:32px;border-radius:50%;border:1px solid var(--gb)}
@@ -1944,7 +1944,6 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
   #m .rb-file-status { align-self:center;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-inline-size:60% }
   /* Phase 4 · Tastenkürzel-Übersicht */
   /* Pencil-Markieren: auf iPad/iPhone scrollt der Finger nativ im Gesetzestext; Pencil-Berührungen hält das Skript fest */
-  :root.rb-stylus-aware :is(#m.law-drawing,#sv .ink-split.law-drawing) .txt[data-law-key] { touch-action:pan-x pan-y pinch-zoom }
   /* Kein Seiten-Zoom durch Doppeltippen oder zwei Finger in der App-Oberfläche (der PDF-Reader #sv behält sein eigenes Zoomen) */
   #app, header, #hb, #st, #md, #ts, body > dialog { touch-action:pan-x pan-y }
   /* iOS zoomt beim Antippen eines Eingabefelds mit Schrift unter 16 px hinein und bleibt vergrößert */
@@ -2866,9 +2865,7 @@ html[data-workspace=read] #m #toc>summary{min-height:44px;align-content:center}
  html body #sv[data-ink-touch=false]:not([data-ink-tool=read]):not([data-ink-tool=pan]):not([data-ink-tool=highlight]):not([data-ink-tool=underline]) .svc .pg{touch-action:none}
  html body #m:not(.law-drawing) > .rb-law-paper{touch-action:pan-y pinch-zoom}
  html body #m .rb2-law-pane:not(.law-drawing)#rb2-secondary-pane .txt[data-law-key]{touch-action:pan-y pinch-zoom;user-select:text;-webkit-user-select:text}
- html body #m .rb2-law-pane.law-drawing .txt[data-law-key],
- html body #m.law-drawing .txt[data-law-key],
- html body #sv .ink-split.law-drawing .txt[data-law-key]{touch-action:pinch-zoom}
+ html body #m .rb2-law-pane.law-drawing .txt[data-law-key]{user-select:none;-webkit-user-select:none}
  html body #m .rb-law-paper>.txt,html body .rb2-law-pane .rb-law-paper>.txt{
   font-size:calc(var(--rb2-law-size,18px) * var(--rb24-text-scale))!important;
  }
@@ -6659,16 +6656,11 @@ function cancelLawGesture(){
   g.root.classList.remove('law-inking');
   if(g.root.hasPointerCapture(g.pointer))g.root.releasePointerCapture(g.pointer);
 }
-/* Rubrum 2.4: Pointer Events exclusively. In marking mode, one-finger pan is handled
-   separately from the Pencil; browser pinch-zoom remains enabled. No Scribble disabling. */
+/* Finger gestures use native document or pane scrolling in every law reader. */
 function wireLawPencil(root,para,context=null){
   root.dataset.lawKey=para.key;
-  let finger=null;const color=()=>context?context.color():lawColor;
+  const color=()=>context?context.color():lawColor;
   root.addEventListener('pointerdown',e=>{
-    if(color()>=0&&e.pointerType==='touch'){
-      if(!finger&&!lawGesture){finger={id:e.pointerId,x:e.clientX,y:e.clientY,startY:e.clientY,moved:false,mark:e.target.closest('mark')};rbCapturePointer24(root,e.pointerId)}
-      return;
-    }
     if(color()<0||lawGesture||e.pointerType!=='pen'||e.button!==0)return;
     const g={root,para,pointer:e.pointerId,color:color(),overlay:el('div','law-preview'),x:e.clientX,y:e.clientY,moved:false,mark:e.target.closest('mark[data-start]')};
     const word=lawWord(g,e.clientX,e.clientY);
@@ -6686,26 +6678,16 @@ function wireLawPencil(root,para,context=null){
     return g;
   }
   root.onpointermove=e=>{
-    if(finger?.id===e.pointerId){
-      if(Math.hypot(e.clientX-finger.x,e.clientY-finger.startY)>5)finger.moved=true;
-      if(!lawGesture){
-        const pane=context?.scroll||root.closest('.rb2-pane-scroll'),dy=finger.y-e.clientY;
-        if(pane)pane.scrollTop+=dy;else window.scrollBy(0,dy);
-      }
-      finger.y=e.clientY;return;
-    }
     const g=update(e);if(!g)return;
     cancelAnimationFrame(lawPreviewFrame);lawPreviewFrame=requestAnimationFrame(()=>lawPreview(g));
   };
   root.onpointerup=e=>{
-    if(finger?.id===e.pointerId){const tap=finger;finger=null;if(context&&!RubrumInput24.penUsed&&!tap.moved&&Math.hypot(e.clientX-tap.x,e.clientY-tap.startY)<=5)tap.mark?.editLawMark?.();return;}
     const g=update(e);if(!g)return;
     cancelLawGesture();
     if(g.mark&&!g.moved){g.mark.editLawMark();return}
     applyHl(g.color,{k:para.key,...g.span},true,context);
   };
   root.onpointercancel=root.onlostpointercapture=e=>{
-    if(finger?.id===e.pointerId)finger=null;
     if(lawGesture?.pointer===e.pointerId)cancelLawGesture();
   };
   root.addEventListener('click',e=>{if(color()>=0&&(e.pointerType==='pen'||(e.pointerType==='touch'&&RubrumInput24.penUsed))){e.preventDefault();e.stopPropagation()}},true);
@@ -8377,7 +8359,7 @@ function wireReaderPinch(body,zoom,getZoom,currentPage,cancelInk){
     if(e.pointerType!=='touch')return;
     if(pen!==null){e.stopImmediatePropagation();return}
     stop();setContact(e);
-    if(contacts.size===1){vx=vy=0;moveTime=performance.now();manualPan=isCanvasMode()&&root.dataset.inkTouch!=='true';if(!manualPan)return;rbCapturePointer24(body,e.pointerId);e.preventDefault();e.stopImmediatePropagation();return;}
+    if(contacts.size===1){vx=vy=0;moveTime=performance.now();manualPan=isCanvasMode()&&root.dataset.inkTouch!=='true'&&!!e.target.closest('.pg');if(!manualPan)return;rbCapturePointer24(body,e.pointerId);e.preventDefault();e.stopImmediatePropagation();return;}
     flushPan();cancelInk();for(const id of contacts.keys())try{rbCapturePointer24(body,id)}catch{}
     if(contacts.size===2){
       const m=metrics(),anchor=anchorAt(m.x,m.y);
@@ -9008,6 +8990,13 @@ window.RB2=(()=>{
 
   // Session, tab order and reader positions live in S and are included in full backups.
   let renderedRef=null,restoring=false,scrollTimer=0,historyCursor=-1,navTravel=false,secondaryRefresh=null,emptyReader=false,restoreTicket=0,historyOwner=null;
+  let readingInput=0;
+  function interruptReadingRestore(event){
+    if(view!=='read'||!event.target.closest?.('#m'))return;
+    if(event.type==='pointerdown'&&event.pointerType!=='touch')return;
+    readingInput++;restoreTicket++;restoring=false;
+  }
+  for(const name of ['pointerdown','wheel'])document.addEventListener(name,interruptReadingRestore,{capture:true,passive:true});
   function currentRef(){const p=$('#m > .rb-law-paper')||$('#rb2-primary-scroll .rb-law-paper');return view==='read'&&law()&&p?{law:law().id,key:p.dataset.k}:null}
   function readingTop(scroller){
     if(scroller)return scroller.getBoundingClientRect().top+12;
@@ -9033,8 +9022,14 @@ window.RB2=(()=>{
     const y=Math.max(0,scroller?scroller.scrollTop:scrollY),height=scroller?scroller.scrollHeight-scroller.clientHeight:document.documentElement.scrollHeight-innerHeight;
     const pos={y,mode:scroller?'pane':'page',fraction:height>0?y/height:0};
     if(!root)return pos;
-    const top=readingTop(scroller),blocks=$$('.txt .blk',root);
-    const block=blocks.find(e=>e.getBoundingClientRect().bottom>top+2)||blocks.at(-1);
+    const top=readingTop(scroller),blocks=root.querySelector('.txt[data-law-key]')?.children;
+    if(!blocks?.length)return pos;
+    let lo=0,hi=blocks.length-1;
+    while(lo<hi){
+      const mid=Math.floor((lo+hi)/2);
+      if(blocks[mid].getBoundingClientRect().bottom>top+2)hi=mid;else lo=mid+1;
+    }
+    const block=blocks[lo];
     if(!block)return pos;
     const box=block.getBoundingClientRect(),point=caretAt(Math.max(box.left+2,Math.min(box.right-2,box.left+10)),Math.max(box.top+2,Math.min(box.bottom-2,top+4)));
     let n=point?.[0],offset=point?.[1];
@@ -9373,19 +9368,21 @@ window.RB2=(()=>{
     grip.ondblclick=()=>{sp.ratio=50;apply(50);changed()};apply(ratio());split.append(left,grip,right);
     for(const [key,label]of [['primary',find(r).l.name+' '+r.key],['secondary',target.l.name+' '+target.p.key]])switcher.append(b(label,()=>{capture();sp.pane=key;paintSwitch();changed()}));
     function paintSwitch(){
+      const inputAtSwitch=readingInput;
       split.dataset.pane=sp.pane||'primary';
       [...switcher.children].forEach((e,i)=>e.setAttribute('aria-pressed',String((i===0?'primary':'secondary')===(sp.pane||'primary'))));
       requestAnimationFrame(()=>{
         const a=w.positions[keyOf(r)],z=w.positions['secondary:'+keyOf(sp.ref)];
-        if(!split.isConnected)return;
+        if(!split.isConnected||inputAtSwitch!==readingInput)return;
         if(a&&primaryScroll.getClientRects().length)placePosition(a,paper,primaryScroll);
         if(z&&scroll.getClientRects().length)placePosition(z,scroll,scroll);
       });
     }
+    const inputAtOpen=readingInput;
     paintSwitch();host.append(switcher,split);
     const a=w.positions[keyOf(r)],z=w.positions['secondary:'+keyOf(sp.ref)];
     requestAnimationFrame(()=>{
-      if(!split.isConnected)return;
+      if(!split.isConnected||inputAtOpen!==readingInput)return;
       if(a)placePosition(a,paper,primaryScroll);if(z)placePosition(z,scroll,scroll);
       if(Number.isInteger(sp.ref.start)&&scroll.getClientRects().length){revealOffset(scroll,sp.ref.start);delete sp.ref.start}
     });
