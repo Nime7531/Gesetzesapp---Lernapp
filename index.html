@@ -2865,6 +2865,7 @@ html[data-workspace=read] #m #toc>summary{min-height:44px;align-content:center}
  html body #sv[data-ink-touch=true]:not([data-ink-tool=read]):not([data-ink-tool=pan]):not([data-ink-tool=highlight]):not([data-ink-tool=underline]) .svc .pg{touch-action:none}
  html body #sv[data-ink-touch=false]:not([data-ink-tool=read]):not([data-ink-tool=pan]):not([data-ink-tool=highlight]):not([data-ink-tool=underline]) .svc .pg{touch-action:none}
  html body #m:not(.law-drawing) > .rb-law-paper{touch-action:pan-y pinch-zoom}
+ html body #m .rb2-law-pane:not(.law-drawing)#rb2-secondary-pane .txt[data-law-key]{touch-action:pan-y pinch-zoom;user-select:text;-webkit-user-select:text}
  html body #m .rb2-law-pane.law-drawing .txt[data-law-key],
  html body #m.law-drawing .txt[data-law-key],
  html body #sv .ink-split.law-drawing .txt[data-law-key]{touch-action:pinch-zoom}
@@ -9043,7 +9044,9 @@ window.RB2=(()=>{
       offset=0;
     }
     if(n){
-      const anchor=lawOffsets.get(n)+Math.min(offset,Math.max(0,n.length-1)),hit=offsetRange(root,anchor),rect=hit?.range.getBoundingClientRect();
+      const index=Math.min(offset,Math.max(0,n.length-1)),anchor=lawOffsets.get(n)+index;
+      const range=document.createRange();range.setStart(n,index);range.setEnd(n,Math.min(index+1,n.length));
+      const rect=range.getBoundingClientRect();
       if(rect&&rect.height)pos.anchor={offset:anchor,delta:rect.top-top};
     }
     return pos;
@@ -10606,7 +10609,12 @@ bootRubrum();
   });
  }
  window.addEventListener('resize',reflow,{passive:true});
- document.addEventListener('scroll',()=>{if(!anchorFrame)layoutSnapshot=RB2.layoutSnapshot?.()},{capture:true,passive:true});
+ document.addEventListener('scroll',event=>{
+  if(view!=='read'||event.target!==document&&!event.target.matches?.('#rb2-primary-scroll,#rb2-secondary-scroll'))return;
+  // A new reading position takes precedence over a queued resize restoration.
+  if(anchorFrame){cancelAnimationFrame(anchorFrame);anchorFrame=0}
+  layoutSnapshot=RB2.layoutSnapshot?.();
+ },{capture:true,passive:true});
  window.visualViewport?.addEventListener('resize',later,{passive:true});
  document.addEventListener('keydown',e=>{
   if(e.defaultPrevented||e.isComposing||e.altKey)return;
